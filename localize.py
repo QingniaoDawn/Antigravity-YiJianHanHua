@@ -3855,11 +3855,27 @@ def restore_plugin_ui(report, roots=None):
 
 
 def plugin_ui_state():
-    """返回已汉化的插件界面文件数（以 .agyzhbak 备份数为准）"""
+    """返回「当前已汉化」的插件界面文件数（当前内容含中文才算已汉化）。
+
+    为什么不能只数 .agyzhbak 备份数：官方更新插件会覆盖汉化文件（文案变回英文），
+    但备份还在。只数备份会在「官方更新后」误报「已汉化」——用户看状态以为插件是中文，
+    实际面板全是英文。这里按当前文件是否含中文来判，与真实界面一致。
+    """
     n = 0
     for root in plugin_asset_roots():
         for dp, _, fs in os.walk(root):
-            n += sum(1 for f in fs if f.endswith(PLUGIN_UI_SUFFIX))
+            for f in fs:
+                if not f.endswith(PLUGIN_UI_SUFFIX):
+                    continue
+                orig = os.path.join(dp, f[: -len(PLUGIN_UI_SUFFIX)])
+                if not os.path.isfile(orig):
+                    continue
+                try:
+                    with open(orig, encoding="utf-8", errors="replace") as of:
+                        if re.search(r"[\u4e00-\u9fff]", of.read()):
+                            n += 1
+                except OSError:
+                    pass
     return n
 
 
