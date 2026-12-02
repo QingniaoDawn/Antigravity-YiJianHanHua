@@ -1,6 +1,6 @@
 # Antigravity 一键汉化 · Linux 版说明
 
-Linux 版与 Windows / macOS 版共用同一套 `localize.py`、`engine.js` 与 `zh_data.json`（21014 翻译单元）。
+Linux 版与 Windows / macOS 版共用同一套 `localize.py`、`engine.js` 与 `zh_data.json`（21345 翻译单元）。
 
 > **验证范围（如实说明）**：
 > Linux 分支由社区贡献（[PR #1](https://github.com/QingniaoDawn/Antigravity-YiJianHanHua/pull/1)），
@@ -10,7 +10,9 @@ Linux 版与 Windows / macOS 版共用同一套 `localize.py`、`engine.js` 与 
 >
 > **v1.20.0 新增的 `language_server` 标题提示词补丁**：Windows 路径已在 v2.34.0 真机上
 > 端到端验证（落盘、幂等、还原、`--help` 逐字节一致）；Linux 路径复用同一套 POSIX
-> 原子替换逻辑，但**尚未在 Linux 真机复测**。如果你在 Linux 上遇到问题，欢迎提 Issue 反馈。
+> 原子替换逻辑，**已由社区贡献者在 v2.33.0 真机验证**（补丁后进程正常启动、会话与代码补全
+> 不受影响、新建对话生成中文标题，`restore` 后与官方原版逐字节一致）。当前适配的
+> v2.37.0 机制相同（两段提示词各 1 处、仍为 214/238 字节），可放心使用。
 
 ---
 
