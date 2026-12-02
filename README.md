@@ -1,12 +1,12 @@
 # Antigravity 一键汉化
 
 > Google Antigravity（Agentic IDE）**Windows / macOS / Linux** 一键汉化工具
-> **21346 翻译单元 · 双击即用 · 不装 Node.js 也能用 · 汉化本身全程本地（联网仅两处：npx 打包、手动「检查更新」，都可避开）· 永久免费**
+> **21345 翻译单元 · 双击即用 · 不装 Node.js 也能用 · 汉化本身全程本地（联网仅两处：npx 打包、手动「检查更新」，都可避开）· 永久免费**
 
 <p align="center">
   <a href="https://github.com/QingniaoDawn/Antigravity-YiJianHanHua/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/QingniaoDawn/Antigravity-YiJianHanHua?label=release&color=2ea44f"></a>
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078d4">
-  <img alt="units" src="https://img.shields.io/badge/%E7%BF%BB%E8%AF%91%E5%8D%95%E5%85%83-21346-blue">
+  <img alt="units" src="https://img.shields.io/badge/%E7%BF%BB%E8%AF%91%E5%8D%95%E5%85%83-21345-blue">
 </p>
 
 ---
@@ -56,7 +56,7 @@
 
 | 优势 | 说明 |
 |---|---|
-| **词条量天花板** | 21346 翻译单元（主词典 20870 + 前缀规则 92 + 核心词 165 + 动态正则 145 + 菜单映射 74），规模远超目前市面上的同类汉化方案 |
+| **词条量天花板** | 21345 翻译单元（主词典 20869 + 前缀规则 92 + 核心词 165 + 动态正则 145 + 菜单映射 74），规模远超目前市面上的同类汉化方案 |
 | **覆盖最全面** | 不只翻网页界面——原生菜单栏、**原生右键菜单**、系统托盘、系统弹窗、安装向导、权限确认弹窗、输入框提示、IDE 面板词条，**连内置插件面板（如「智能体集群」）也翻**，全都翻 |
 | **三平台** | Windows、macOS、Linux 同一套脚本自动适配；macOS 版自动完成代码签名重签（Apple 官方推荐的分层方式），并写入稳定代码身份以保证官方应用内更新不被拒绝 |
 | **真·一键** | 双击 → 数字菜单 → 完成。杀进程、备份、注入、校验、部署全自动，不需要敲任何命令 |
@@ -249,7 +249,7 @@ Antigravity 官方更新后界面会变回英文——这是正常现象，不�
 | `一键汉化.bat` | Windows 双击入口（自动找 Python） |
 | `localize.py` | 主程序：备份/注入/校验（node --check 或结构自检）/打包/部署/恢复/防并发/（macOS）代码签名重签 全流水线 |
 | `engine.js` | 界面翻译引擎（注入到 Antigravity 内部运行） |
-| `zh_data.json` | 词典数据（**21346 翻译单元**，另含 150 条内置插件界面文案；想补充词条改这个文件后重跑即可） |
+| `zh_data.json` | 词典数据（**21345 翻译单元**，另含 150 条内置插件界面文案；想补充词条改这个文件后重跑即可） |
 | `mac/一键汉化.command` | macOS 双击入口（自动找 Python3 / codesign；Node.js 有就用、没有也行） |
 | `mac/README.md` | macOS 专属说明与故障排查 |
 | `一键汉化.sh` | Linux 终端入口（自动找 Python3；Node.js 有就用、没有也行） |
