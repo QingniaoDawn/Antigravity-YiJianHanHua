@@ -1,6 +1,6 @@
 {
-  "version": "1.24.7",
-  "name": "Antigravity 一键汉化（Windows / macOS 双平台）",
+  "version": "1.25.0",
+  "name": "Antigravity 一键汉化（Windows / macOS / Linux）",
   "exact": {
     "/ for actions": "/ 执行操作",
     "/ for commands": "/ 调用命令",
@@ -22627,7 +22627,597 @@
     "Creates a local automation that runs on this computer": "创建在本机运行的本地自动化",
     "Build, edit, deploy, and manage full-stack web apps with Lovable": "使用自然语言，通过 Lovable 构建、编辑、部署和管理全栈 Web 应用...",
     "Yes, and always allow '": "是，并始终允许「",
-    "Yes, always allow downloads from": "是，始终允许来自以下地址的下载"
+    "Yes, always allow downloads from": "是，始终允许来自以下地址的下载",
+    "A few things to know.": "使用前请了解以下几点。",
+    "A workspace with this name already exists.": "已存在同名工作区。",
+    "ABFS Workspace (Beta)": "ABFS 工作区（测试版）",
+    "About thinking effort": "关于思考强度",
+    "Accept an invitation to add the project to your sidebar.": "接受邀请后，项目将出现在侧边栏。",
+    "Account Error:": "账号错误：",
+    "Action allowed.": "已允许操作。",
+    "Action denied.": "已拒绝操作。",
+    "Action dismissed.": "已关闭操作请求。",
+    "Add MCP server": "添加 MCP 服务器",
+    "Add the app in System Settings and enable it.": "请在系统设置中添加并启用该应用。",
+    "Add the app in System Settings and enable it. Already enabled? Remove and re-add the app.": "请在系统设置中添加并启用该应用。如果已启用，请移除后重新添加。",
+    "Added 1 team agent to sidebar": "已将 1 个团队智能体添加到侧边栏",
+    "Added customizations are available on your next message": "新增的自定义配置将在下一条消息生效",
+    "Added plugins are available in new conversations and sync across your desktop and remote sessions.": "新增的插件可在新对话中使用，并会在桌面和远程会话间同步。",
+    "Added plugins are available on your next message and sync across your desktop and remote sessions.": "新增的插件可从下一条消息开始使用，并会在桌面和远程会话间同步。",
+    "After image": "修改后的图片",
+    "Agent Access": "智能体访问权限",
+    "Agent note:": "智能体备注：",
+    "Agent settings and permissions for conversations outside of workspaces.": "工作区外对话的智能体设置和权限。",
+    "Agents created by this automation run in a dedicated workspace with its own permissions. You can change the permissions in the workspace settings page.": "此自动化任务创建的智能体在独立工作区中运行。该工作区有单独的权限，可在工作区设置中调整。",
+    "Allow a one-time administrator (UAC) elevation?": "是否允许本次提升为管理员权限（UAC）？",
+    "Allow access to this resource?": "允许访问此资源吗？",
+    "Allow executing actions on this URL?": "允许在此网址上执行操作吗？",
+    "Allow running this command outside the sandbox?": "允许在沙箱外运行此命令吗？",
+    "Allow stays disabled until the host verifies this app. You can wait, retry, or deny.": "主机验证此应用前，无法点击“允许”。你可以等待、重试或拒绝。",
+    "Allow this plugin to": "允许此插件",
+    "Allow using this MCP tool?": "允许使用此 MCP 工具吗？",
+    "Allow, ask, or block websites the agent can visit in the browser or read directly (same list as General → Permissions). Browser subagent requires Google Chrome.": "设置智能体可通过浏览器访问或直接读取的网站，可选择允许、询问或阻止（与“常规 → 权限”共用同一列表）。浏览器子智能体需要 Google Chrome。",
+    "An automation with this name already exists on this computer. Run it remotely, or go back and rename it.": "此计算机上已有同名自动化任务。请改为远程运行，或返回重命名。",
+    "An embedded page on this page wants to connect to a HID device": "此页面中的嵌入页面想要连接 HID 设备",
+    "An embedded page on this page wants to connect to a USB device": "此页面中的嵌入页面想要连接 USB 设备",
+    "An embedded page on this page wants to connect to a serial port": "此页面中的嵌入页面想要连接串口",
+    "App permissions were reset. Every app asks again.": "应用权限已重置。每个应用都会重新请求授权。",
+    "Audio transcription connection timed out before session was ready": "会话尚未就绪，音频转写连接已超时",
+    "Audio transcription timed out before session was ready": "会话尚未就绪，音频转写已超时",
+    "Automation backlog": "待处理的自动化任务",
+    "Automation backlog (": "待处理的自动化任务（",
+    "Available on your next message": "从下一条消息开始可用",
+    "Available plans": "可用方案",
+    "Back to modes, choose model for": "返回模式选择，为以下对象选择模型：",
+    "Banked resets vault": "已累积的额度重置次数",
+    "Before image": "修改前的图片",
+    "Best of N is not supported on Remote Control conversations.": "远程控制对话不支持 Best of N。",
+    "Browser is disabled by administrator": "管理员已停用浏览器",
+    "Browser is working": "浏览器正在工作",
+    "Cancel sending message:": "取消发送消息：",
+    "Cannot revert a message that is still being sent": "无法撤回仍在发送中的消息",
+    "Capture screen": "截取屏幕",
+    "Capture window": "截取窗口",
+    "Check if there is a typo in the address, or open the page in your external browser.": "请检查地址是否有误，或用外部浏览器打开此页面。",
+    "Choose model": "选择模型",
+    "Choose model for": "为以下对象选择模型：",
+    "Choose which agents to show in your sidebar.": "选择要在侧边栏显示的智能体。",
+    "Clicked element in Browser": "已在浏览器中点击元素",
+    "Close new agents popover": "关闭新智能体弹窗",
+    "Close project invitations popover": "关闭项目邀请弹窗",
+    "Code search is only available for local workspaces.": "仅本地工作区支持代码搜索。",
+    "Collapse Plugins": "收起插件",
+    "Computer Use": "计算机操作",
+    "Computer access granted.": "已授予计算机访问权限。",
+    "Computer access ready": "已可访问计算机",
+    "Computer access required": "需要计算机访问权限",
+    "Computer is working": "正在操作计算机",
+    "Computer screenshot": "计算机屏幕截图",
+    "Computer steps": "计算机操作步骤",
+    "Computer view is unavailable": "计算机视图不可用",
+    "Computer windows": "计算机窗口",
+    "Configure allowed and denied URLs for the browser subagent (invoked with /browser). Requires Google Chrome.": "配置浏览器子智能体（通过 /browser 调用）允许和禁止访问的网址。需要 Google Chrome。",
+    "Confirm action": "确认操作",
+    "Confirmation required:": "需要确认：",
+    "Continue (": "继续 (",
+    "Control request canceled": "已取消控制请求",
+    "Control which apps the agent can use without asking. Terminals, code editors, password managers, and System Settings are always blocked.": "选择智能体无需询问即可使用的应用。终端、代码编辑器、密码管理器和系统设置始终禁止访问。",
+    "Conversation Link": "对话链接",
+    "Could not connect to computer view": "无法连接到计算机视图",
+    "Couldn't archive conversation": "无法归档对话",
+    "Couldn't delete conversation": "无法删除对话",
+    "Couldn't fetch the link's title.": "无法获取链接标题。",
+    "Couldn't load link title": "无法加载链接标题",
+    "Couldn't load older messages, retry, showing": "无法加载更早的消息，重试，当前显示",
+    "Couldn't mark as unread conversation": "无法将对话标为未读",
+    "Couldn't move conversation": "无法移动对话",
+    "Couldn't pin conversation": "无法固定对话",
+    "Couldn't rename conversation": "无法重命名对话",
+    "Couldn't respond to conversation": "无法回复对话",
+    "Couldn't restore conversation": "无法恢复对话",
+    "Couldn't revert conversation": "无法回退对话",
+    "Couldn't set permissions for conversation": "无法设置对话权限",
+    "Couldn't stop conversation": "无法停止对话",
+    "Couldn't unpin conversation": "无法取消固定对话",
+    "Couldn’t verify this app with the host. Allow stays disabled — deny this request.": "主机无法验证此应用。无法选择“允许”，请拒绝此请求。",
+    "Couldn’t verify this app with the host. Allow stays disabled — retry or deny.": "主机无法验证此应用。无法选择“允许”，请重试或拒绝。",
+    "Create ABFS Workspace (Beta)": "创建 ABFS 工作区（测试版）",
+    "Creating project…": "正在创建项目…",
+    "Creating workspace…": "正在创建工作区…",
+    "Daily voice dictation limit reached. Try again later.": "已达到每日语音听写上限。请稍后再试。",
+    "Delete Workspace": "删除工作区",
+    "Deleted conversation": "已删除对话",
+    "Disable Word Wrap (": "关闭自动换行 (",
+    "Duplicate workspace name": "工作区名称重复",
+    "Edit workspace name": "编辑工作区名称",
+    "Enable Word Wrap (": "启用自动换行 (",
+    "Enable the app in System Settings, or drag it in.": "在系统设置中启用该应用，或将它拖入设置窗口。",
+    "Enable the app in System Settings, or drag it in. Already enabled? Remove and re-add the app.": "在系统设置中启用该应用，或将它拖入设置窗口。如果已启用，请移除后重新添加。",
+    "Enter credentials directly in the app, then reply in chat.": "请直接在应用中输入凭据，然后在聊天中回复。",
+    "Enter your server URL to connect an account.": "输入服务器网址以连接账号。",
+    "Enter your server URL to continue to OAuth sign-in.": "输入服务器网址以继续 OAuth 登录。",
+    "Enter your server hostname to connect an account.": "输入服务器主机名以连接账号。",
+    "Enter your server hostname to continue to OAuth sign-in.": "输入服务器主机名以继续 OAuth 登录。",
+    "Environment paused. Click to resume it and load the image.": "环境已暂停。点击恢复并加载图片。",
+    "Environment paused. Click to resume it and load the video.": "环境已暂停。点击恢复并加载视频。",
+    "Error sending input to command": "向命令发送输入时出错",
+    "Error sending termination request to command": "发送终止命令请求时出错",
+    "Executed notebook": "已执行笔记本",
+    "Executed notebook cells": "已执行笔记本单元格",
+    "Executing notebook": "正在执行笔记本",
+    "Executing notebook cells": "正在执行笔记本单元格",
+    "Expand Plugins": "展开插件",
+    "Extension (remote agents)": "扩展（远程智能体）",
+    "Extension (remote agents, enterprise)": "扩展（远程智能体，企业版）",
+    "Failed to add server:": "添加服务器失败：",
+    "Failed to archive conversation": "归档对话失败",
+    "Failed to create workspace": "创建工作区失败",
+    "Failed to create workspace:": "创建工作区失败：",
+    "Failed to delete project:": "删除项目失败：",
+    "Failed to delete workspace:": "删除工作区失败：",
+    "Failed to execute notebook": "执行笔记本失败",
+    "Failed to execute notebook cells": "执行笔记本单元格失败",
+    "Failed to load MCP servers:": "加载 MCP 服务器失败：",
+    "Failed to mark as unread conversation": "将对话标为未读失败",
+    "Failed to move conversation": "移动对话失败",
+    "Failed to pin conversation": "固定对话失败",
+    "Failed to relaunch": "重新启动失败：",
+    "Failed to reorder queued messages": "调整待发消息顺序失败",
+    "Failed to restore conversation": "恢复对话失败",
+    "Failed to set permissions for conversation": "设置对话权限失败",
+    "Failed to start sign-in to": "无法开始登录：",
+    "Failed to turn on": "无法启用：",
+    "Focus app": "聚焦应用",
+    "Forked conversation ready": "派生对话已就绪",
+    "From workflow": "来自工作流",
+    "Gemini platform API": "Gemini 平台 API",
+    "Get access through my organization": "通过我的组织获取访问权限",
+    "Get more access": "获取更多使用权限",
+    "Google Doc · Design Doc": "Google 文档 · 设计文档",
+    "Google Doc · PRD": "Google 文档 · 产品需求文档",
+    "Guided model selection": "引导式模型选择",
+    "Hey there!": "你好！",
+    "Hidden 1 team agent from sidebar": "已从侧边栏隐藏 1 个团队智能体",
+    "Hide all": "全部隐藏",
+    "Honors standard VS Code shortcuts without collisions (e.g. Ctrl+L Focus Input, Ctrl+Shift+L New Conversation, Ctrl+Shift+A Picker, Ctrl+Shift+, Settings).": "采用标准 VS Code 快捷键并避免冲突（如 Ctrl+L 聚焦输入框，Ctrl+Shift+L 新建对话，Ctrl+Shift+A 打开选择器，Ctrl+Shift+, 打开设置）。",
+    "Honors standard VS Code shortcuts without collisions (e.g. ⌘L Focus Input, ⌘⇧L New Conversation, ⌘⇧A Picker, ⌘⇧, Settings).": "采用标准 VS Code 快捷键并避免冲突（如 ⌘L 聚焦输入框，⌘⇧L 新建对话，⌘⇧A 打开选择器，⌘⇧, 打开设置）。",
+    "Host microphone capture failed": "主机麦克风采集失败",
+    "Hosted remote agents are disabled by your organization administrator.": "组织管理员已停用托管远程智能体。",
+    "Hosted remote agents are temporarily unavailable because your organization policy could not be verified. Please try again.": "暂时无法验证组织政策，托管远程智能体当前不可用。请重试。",
+    "I have a Gemini Enterprise plan or a Google Cloud project": "我有 Gemini Enterprise 方案或 Google Cloud 项目",
+    "Image and media attachments are not supported with /btw in remote conversations": "远程对话中的 /btw 不支持图片和媒体附件",
+    "Import cookies for": "导入以下对象的 Cookie：",
+    "Insert emoji": "插入表情符号",
+    "Inspect window": "检查窗口",
+    "Installed plugins sync across your desktop and remote sessions.": "已安装的插件会在桌面和远程会话间同步。",
+    "Invited by @": "邀请人：@",
+    "Its projects appear when it reconnects.": "重新连接后会显示其项目。",
+    "Its workspaces appear when it reconnects.": "重新连接后会显示其工作区。",
+    "Live chat,": "实时聊天，",
+    "Load older messages, showing": "加载更早的消息，当前显示",
+    "Loading app...": "正在加载应用…",
+    "Loading computer steps…": "正在加载计算机操作步骤…",
+    "Loading older messages…, showing": "正在加载更早的消息…当前显示",
+    "Loading plans...": "正在加载方案…",
+    "Local Chrome": "本机 Chrome",
+    "Make default:": "设为默认：",
+    "Make default: this account": "将此账号设为默认账号",
+    "Manage project agent settings and permissions.": "管理项目的智能体设置和权限。",
+    "Manage project folders.": "管理项目文件夹。",
+    "Manage project resources, agent settings, and permissions.": "管理项目资源、智能体设置和权限。",
+    "Manage project resources.": "管理项目资源。",
+    "Manage project settings.": "管理项目设置。",
+    "Manage workspace agent settings and permissions.": "管理工作区的智能体设置和权限。",
+    "Manage workspace folders and settings.": "管理工作区文件夹和设置。",
+    "Manage workspace folders, agent settings, and permissions.": "管理工作区文件夹、智能体设置和权限。",
+    "Manage workspace folders.": "管理工作区文件夹。",
+    "Manage workspace resources and settings.": "管理工作区资源和设置。",
+    "Manage workspace resources, agent settings, and permissions.": "管理工作区资源、智能体设置和权限。",
+    "Manage workspace resources.": "管理工作区资源。",
+    "Manage workspace settings.": "管理工作区设置。",
+    "Managed by a plugin": "由插件管理",
+    "Managed by an automation": "由自动化任务管理",
+    "Message queued. Sends after agent finishes working. Actions available: Send Now, Edit, Delete.": "消息已排队，将在智能体完成工作后发送。可立即发送、编辑或删除。",
+    "Messages now send immediately. Configure in settings. Instead of queueing, try asking the agent to do something after the current task.": "消息现在会立即发送。你可以在设置中调整。也可以直接让智能体在当前任务完成后再处理其他事项。",
+    "Microphone access for this SSH host was denied. Quit and reopen the app to be asked again.": "此 SSH 主机的麦克风访问请求被拒绝。退出并重新打开应用后会再次询问。",
+    "Microphone access for this SSH host wasn't allowed.": "未允许此 SSH 主机使用麦克风。",
+    "Min value must be less than max value": "最小值必须小于最大值",
+    "Models for": "适用模型：",
+    "Move to Project": "移至项目",
+    "Move to Workspace": "移至工作区",
+    "Moved conversation down": "已将对话下移",
+    "Moved conversation up": "已将对话上移",
+    "Moved queued message to position": "待发消息已移至位置",
+    "Mute Antigravity (": "将 Antigravity 静音 (",
+    "Mute Tab": "将标签页静音",
+    "Mute mic (": "将麦克风静音 (",
+    "Mute tab": "将标签页静音",
+    "New Project...": "新建项目…",
+    "New Workspace...": "新建工作区…",
+    "Next week": "下周",
+    "No active browser tab found": "未找到活动浏览器标签页",
+    "No automations match “": "没有匹配的自动化任务：“",
+    "No computer steps recorded": "未记录计算机操作步骤",
+    "No matching projects": "没有匹配的项目",
+    "No matching workspaces": "没有匹配的工作区",
+    "No mic audio detected. Switch mic": "未检测到麦克风声音。切换麦克风",
+    "No mic audio detected. Switch microphone.": "未检测到麦克风声音。请切换麦克风。",
+    "No models are enabled by your organization policy. Contact your administrator to allow models.": "组织政策未启用任何模型。请联系管理员以允许使用模型。",
+    "No more older messages, showing": "没有更早的消息，当前显示",
+    "No plan found": "未找到方案",
+    "No plan found for this account. Antigravity may not be set up or available for your organization yet.": "未找到此账号的方案。你的组织可能尚未配置 Antigravity，或暂时无法使用。",
+    "No projects found. Switch locations to continue.": "未找到项目。请切换位置后继续。",
+    "No saved app permissions.": "没有已保存的应用权限。",
+    "No workspaces found. Switch locations to continue.": "未找到工作区。请切换位置后继续。",
+    "Open Desktop Hub window required": "需要打开桌面版主窗口",
+    "Open Google Chrome on the SSH host.": "在 SSH 主机上打开 Google Chrome。",
+    "Open Live transcript,": "打开实时转录，",
+    "Open Settings again for": "重新打开以下对象的设置：",
+    "Open Settings for": "打开以下对象的设置：",
+    "Open Voice transcript,": "打开语音转录，",
+    "Open a Desktop Hub window on your host machine to stream and control built-in browser tabs.": "在主机上打开桌面版主窗口，以实时查看和控制内置浏览器标签页。",
+    "Open and control tabs from your own Chrome with your sign-ins, security key, and Split View.": "使用你自己的 Chrome 打开并控制标签页，可使用已登录的账号、安全密钥和分屏视图。",
+    "Open any web app or dev server in an isolated browser tab shared with the agent.": "在与智能体共享的隔离浏览器标签页中打开网页应用或开发服务器。",
+    "Open app": "打开应用",
+    "Open computer screenshot": "打开计算机屏幕截图",
+    "Open the Swarm UI": "打开智能体集群界面",
+    "Open the desktop app to review and allow this action.": "打开桌面应用，查看并允许此操作。",
+    "Opens the New Conversation screen for this project": "打开此项目的新建对话页面",
+    "Opens the New Conversation screen for this workspace": "打开此工作区的新建对话页面",
+    "Organization prepaid AI credits are empty": "组织的预付 AI 点数已用完",
+    "Original conversation": "原对话",
+    "Other plan options": "其他方案",
+    "Out of quota": "额度已用完",
+    "Out of quota · resets in": "额度已用完 · 距重置还有",
+    "Pay only for the tokens you use, billed through Gemini platform API.": "按实际使用的词元付费，通过 Gemini 平台 API 计费。",
+    "Pending message cancelled": "已取消待发消息",
+    "Pick an emoji": "选择表情符号",
+    "Plan selection is not configured.": "未配置方案选择功能。",
+    "Please verify your account to continue using Antigravity.": "请验证账号以继续使用 Antigravity。",
+    "Plugin installed:": "已安装插件：",
+    "Plugins are disabled by your organization. Built-in plugins remain active.": "组织已停用插件。内置插件仍然有效。",
+    "Proceed to this site (unsafe)": "继续访问此网站（不安全）",
+    "Project setting": "项目设置",
+    "Read terminal:": "读取终端：",
+    "Reading terminal:": "正在读取终端：",
+    "Rejected sending input to command": "已拒绝向命令发送输入",
+    "Rejected sending termination request to command": "已拒绝发送终止命令的请求",
+    "Relaunch the app for": "重新启动应用以启用：",
+    "Relaunch the app to apply Screen Recording.": "重新启动应用以应用屏幕录制权限。",
+    "Remote skill storage limit reached.": "已达到远程技能存储上限。",
+    "Remove from Project": "从项目中移除",
+    "Remove from Workspace": "从工作区中移除",
+    "Remove this conversation from its project?": "要将此对话从项目中移除吗？",
+    "Request access": "请求访问权限",
+    "Requesting permission to access": "正在请求访问：",
+    "Required to continue:": "继续操作需要：",
+    "Required to create:": "创建时需要：",
+    "Required to save:": "保存时需要：",
+    "Resolve / Return to Inbox": "处理完毕 / 返回收件箱",
+    "Review plugin before installing": "安装前检查插件",
+    "Review skill before installing": "安装前检查技能",
+    "Rewind to before": "回退至此前的状态",
+    "Runs even when your computer is off. Schedules and events.": "即使计算机已关机也能运行。支持定时和事件触发。",
+    "Save rule to always allow a one-time administrator (UAC) elevation?": "要保存规则，今后始终允许此类单次管理员提权（UAC）请求吗？",
+    "Save rule to always allow access to this resource?": "保存规则，始终允许访问此资源吗？",
+    "Save rule to always allow browser downloads from this site?": "保存规则，始终允许从此网站下载文件吗？",
+    "Save rule to always allow executing actions on this URL?": "保存规则，始终允许在此网址上执行操作吗？",
+    "Save rule to always allow reading this URL?": "保存规则，始终允许读取此网址吗？",
+    "Save rule to always allow running this command outside the sandbox?": "保存规则，始终允许在沙箱外运行此命令吗？",
+    "Save rule to always allow running this command?": "保存规则，始终允许运行此命令吗？",
+    "Save rule to always allow using this MCP tool?": "保存规则，始终允许使用此 MCP 工具吗？",
+    "Screen is locked": "屏幕已锁定",
+    "Script screenshots (": "脚本截图 (",
+    "Scroll left": "向左滚动",
+    "Scroll right": "向右滚动",
+    "Scroll up": "向上滚动",
+    "Scrolling left": "正在向左滚动",
+    "Scrolling right": "正在向右滚动",
+    "Search Settings": "搜索设置",
+    "Search settings...": "搜索设置…",
+    "Searching older messages…, showing": "正在搜索更早的消息…当前显示",
+    "Select ABFS Workspace (Beta)": "选择 ABFS 工作区（测试版）",
+    "Select Worktree (": "选择工作树 (",
+    "Select option": "选择选项",
+    "Select plan": "选择方案",
+    "Sending input to command": "正在向命令发送输入",
+    "Sending termination request to command": "正在发送终止命令的请求",
+    "Sent input to command": "已向命令发送输入",
+    "Sent termination request to command": "已发送终止命令的请求",
+    "Settings for conversations outside of workspaces.": "工作区外对话的设置。",
+    "Shared control": "共享控制",
+    "Shared team agent": "共享团队智能体",
+    "Showing all": "全部显示，共",
+    "Side question message": "侧问消息",
+    "Sign in to an app once and your agent can use it on any device. Newly connected apps are available on your next message. Open an app to see the account it uses or to disconnect it.": "登录应用一次，智能体即可在任何设备上使用。新连接的应用可从下一条消息开始使用。打开应用即可查看它使用的账号或断开连接。",
+    "Sign in with OAuth": "使用 OAuth 登录",
+    "Sign in with SSO": "使用单点登录",
+    "Signed in with Google": "已通过 Google 登录",
+    "Skill installed:": "已安装技能：",
+    "Snooze conversation": "稍后提醒我查看此对话",
+    "Started during “": "开始于“",
+    "Started during the main conversation": "在主对话期间开始",
+    "Started during the main conversation. Show in main conversation": "在主对话期间开始。在主对话中查看",
+    "Started during the subagent conversation": "在子智能体对话期间开始",
+    "Started during the subagent conversation. Show in subagent conversation": "在子智能体对话期间开始。在子智能体对话中查看",
+    "Started from “": "从以下位置发起：“",
+    "Started from the main conversation": "从主对话发起",
+    "Started from the main conversation. Show in main conversation": "从主对话发起。在主对话中查看",
+    "Started from the subagent conversation": "从子智能体对话发起",
+    "Started from the subagent conversation. Show in subagent conversation": "从子智能体对话发起。在子智能体对话中查看",
+    "Starting computer view…": "正在启动计算机视图…",
+    "Starting computer…": "正在启动计算机…",
+    "Starting conversations is not supported for this conversation": "此对话不支持启动新对话",
+    "Streamed browser viewport": "浏览器实时画面",
+    "Submit (": "提交 (",
+    "Suggested sending input to command": "建议向命令发送输入",
+    "Suggested sending termination request to command": "建议发送终止命令的请求",
+    "Target preview in": "在以下位置预览目标：",
+    "Target preview in app": "在应用中预览目标",
+    "Target preview unavailable. This action can’t be allowed.": "无法预览目标。无法批准此操作。",
+    "Target preview:": "目标预览：",
+    "The app needs": "应用需要",
+    "The app needs both permissions to use your computer.": "应用需要这两项权限才能操作你的计算机。",
+    "The conversation this was forked from is no longer available.": "此对话的原始对话已不可用。",
+    "The selected project can't be found. Pick another project from the project selector to send.": "找不到所选项目。请在项目选择器中选择其他项目后发送。",
+    "The selected project can't be found. Switch locations to send.": "找不到所选项目。请切换位置后发送。",
+    "The selected workspace can't be found. Pick another workspace from the workspace selector to send.": "找不到所选工作区。请在工作区选择器中选择其他工作区后发送。",
+    "The selected workspace can't be found. Switch locations to send.": "找不到所选工作区。请切换位置后发送。",
+    "The server could not find the requested page.": "服务器找不到请求的页面。",
+    "The server is currently unable to handle this request.": "服务器暂时无法处理此请求。",
+    "Thinking effort for": "思考强度：",
+    "This action can't be allowed.": "无法批准此操作。",
+    "This action can’t be allowed.": "无法批准此操作。",
+    "This app is excluded from computer view": "此应用已从计算机视图中排除",
+    "This page is excluded from computer view": "此页面已从计算机视图中排除",
+    "This page wants to connect to a HID device": "此页面想要连接 HID 设备",
+    "This page wants to connect to a USB device": "此页面想要连接 USB 设备",
+    "This page wants to connect to a serial port": "此页面想要连接串口",
+    "This plan could not be selected.": "无法选择此方案。",
+    "This plugin's source is in": "此插件的来源：",
+    "This project could not be used.": "无法使用此项目。",
+    "This project isn't available here right now.": "此项目目前在这里不可用。",
+    "This service is disabled by your organization administrator.": "组织管理员已停用此服务。",
+    "This site refused to connect.": "此网站拒绝连接。",
+    "This site took too long to respond.": "此网站响应时间过长。",
+    "This site’s server IP address could not be found.": "找不到此网站的服务器 IP 地址。",
+    "This skill's source is in": "此技能的来源：",
+    "This workspace isn't available here right now.": "此工作区目前在这里不可用。",
+    "This workspace overrides your global permission settings.": "此工作区的设置会覆盖全局权限设置。",
+    "Timed out fetching the link's title.": "获取链接标题超时。",
+    "Too many environments created recently": "近期创建的环境过多",
+    "Trust folders in this project?": "信任此项目中的文件夹吗？",
+    "Type a message or attach a file to send": "输入消息或附加文件后发送",
+    "Type text": "输入文本",
+    "Type to search settings": "输入以搜索设置",
+    "URL cannot open in preview pane": "无法在预览窗格中打开网址",
+    "Unable to verify organization policy": "无法验证组织政策",
+    "Unmute Antigravity (": "取消 Antigravity 静音 (",
+    "Unmute Tab": "取消标签页静音",
+    "Unmute mic (": "取消麦克风静音 (",
+    "Unmute tab": "取消标签页静音",
+    "Unread mention": "未读提及",
+    "Until Tomorrow,": "直到明天，",
+    "Unverified": "未验证",
+    "Update Antigravity on": "在以下设备上更新 Antigravity：",
+    "Update cookies for": "更新以下对象的 Cookie：",
+    "Use a Gemini Enterprise license purchased on your own Google Cloud project.": "使用在你自己的 Google Cloud 项目中购买的 Gemini Enterprise 许可。",
+    "Use computer": "操作计算机",
+    "Use enterprise SSO": "使用企业单点登录",
+    "Using browser · Thinking (": "使用浏览器 · 正在思考 (",
+    "Using computer": "正在使用计算机",
+    "Verifying action…": "正在验证操作…",
+    "View image attachment": "查看图片附件",
+    "View video attachment": "查看视频附件",
+    "Voice mode,": "语音模式，",
+    "Wake now": "立即唤醒",
+    "Waking in 1 hour.": "将在 1 小时后唤醒。",
+    "Waking in 3 hours.": "将在 3 小时后唤醒。",
+    "Watch live": "实时查看",
+    "Window hidden for privacy": "窗口已隐藏以保护隐私",
+    "Window title matches a privacy rule": "窗口标题符合隐私规则",
+    "Workflow app access (": "工作流应用访问权限 (",
+    "Workflow confirmation (": "工作流确认 (",
+    "Workforce Identity Federation URL": "员工身份联合网址",
+    "Workspace Browser": "工作区浏览器",
+    "Workspace archived": "工作区已归档",
+    "Workspace deleted": "工作区已删除",
+    "Workspace setting": "工作区设置",
+    "Workspaces (Archived)": "工作区（已归档）",
+    "You don't have access to this link, so its title couldn't be added.": "你无权访问此链接，因此无法添加标题。",
+    "You have a banked reset — use it now to restore 100%.": "你有一次已累积的额度重置机会，现在使用即可恢复至 100%。",
+    "You need at least": "你至少需要",
+    "You need more AI Credits to send messages. To continue using": "发送消息需要更多 AI 点数。如需继续使用",
+    "You need more AI Credits to send messages. To continue using this model now, purchase more AI Credits.": "发送消息需要更多 AI 点数。如需立即继续使用此模型，请购买更多 AI 点数。",
+    "Your 5-hour usage limit has been reached.": "已达到 5 小时用量上限。",
+    "Your 5-hour usage limit has been reached. It will refresh on": "已达到 5 小时用量上限。下次刷新时间为",
+    "Your Chrome tabs": "你的 Chrome 标签页",
+    "Your connection expired. Enter your server URL to reconnect.": "连接已过期。请输入服务器网址重新连接。",
+    "Your connection expired. Enter your server hostname to reconnect.": "连接已过期。请输入服务器主机名重新连接。",
+    "Your organization is out of prepaid credits. Add credits or ask your admin to continue.": "组织的预付点数已用完。请充值或联系管理员以继续使用。",
+    "Your plan (ADC)": "你的方案（ADC）",
+    "Your plans": "你的方案",
+    "Your quota for this model has been reached. Switch to another available model to continue.": "此模型的额度已用完。请切换到其他可用模型继续。",
+    "Your quota for this model resets at": "此模型的额度重置时间为",
+    "Your quota for this model resets on": "此模型的额度重置日期为",
+    "Your quota for this model will reset on": "此模型的额度将在以下日期重置：",
+    "is now the default account": "现为默认账号",
+    "runs an older version of Antigravity.": "运行的是旧版 Antigravity。",
+    "is read-only.": "为只读。",
+    "is not responding.": "没有响应。",
+    "needs both permissions to use your computer.": "需要这两项权限才能操作你的计算机。",
+    "to apply Screen Recording.": "以应用屏幕录制权限。",
+    "resets at": "重置时间为",
+    "to continue here.": "以在这里继续。",
+    "are back to 100%.": "已恢复至 100%。",
+    "is back to 100%.": "已恢复至 100%。",
+    "This file type is not currently supported in remote mode": "远程模式暂不支持此文件类型",
+    "Total media size exceeds": "媒体文件总大小超过",
+    "MB limit": "MB 的限制",
+    "Microphone access for": "麦克风访问权限：",
+    "MB), so it can't be opened or downloaded here.": "MB），因此无法在此处打开或下载。",
+    "Playback speed": "播放速度",
+    "Could not attach image:": "无法附加图片：",
+    "Retry uploading": "重试上传",
+    "Could not read": "无法读取",
+    "Go to slide": "跳转至幻灯片",
+    "Your quota for": "你的可用额度：",
+    "AI Credits to send messages. To continue using this model now, purchase more AI Credits.": "AI 点数才能发送消息。如需立即继续使用此模型，请购买更多 AI 点数。",
+    "Give each Best of N fork its own clone of your Git repository instead of a copy-on-write overlay. Each fork is then a real repository, so commits it makes are kept when you choose it as the winner. Forks take longer to create, and the wait grows with the size of your repository.": "为每个 Best of N 派生分支单独克隆 Git 仓库，不使用写时复制的叠加层。这样每个分支都有独立的真实仓库，选中某个分支时可保留其中的提交。创建分支会更慢，仓库越大，等待时间越长。",
+    "ICE connection timed out": "ICE 连接超时",
+    "Invalid or disallowed browser navigation URL": "浏览器导航网址无效或不允许访问",
+    "Scrolling up": "正在向上滚动",
+    "Pages load without iframe restrictions. Take control at any time to pause the agent, or open a": "页面加载不受 iframe 限制。你可以随时接管以暂停智能体，也可以打开",
+    "Enter a URL above to open a tab here, attach an open tab from this window, or place it side-by-side with Split View.": "在上方输入网址以打开标签页，附加此窗口中已打开的标签页，或通过分屏视图并排显示。",
+    "The certificate was rejected (": "证书被拒绝 (",
+    "Blocked or slow to embed. Open it in": "无法嵌入或加载缓慢。请改用以下方式打开：",
+    "Could not import cookies for": "无法导入以下对象的 Cookie：",
+    "No cookies found for": "未找到以下对象的 Cookie：",
+    "An embedded page at": "嵌入页面来自",
+    "Check if there is a typo in": "请检查以下地址是否有误：",
+    "Telemetry is turned off for your account. This means": "你的账号已关闭遥测。这意味着",
+    "When toggled on,": "启用后，",
+    "Receive product updates, tips, and promotions from Google": "接收来自 Google 的产品更新、使用技巧和促销信息",
+    "Sign in from the": "登录入口：",
+    "Dictation": "听写",
+    "Managed by": "管理方：",
+    "Free tier conversations may be used to improve Google products and AI models, and may be reviewed by people. Avoid sharing confidential information.": "免费方案的对话可能用于改进 Google 产品和 AI 模型，也可能由人工审核。请勿分享机密信息。",
+    "Pay-as-you-go selection is not configured.": "尚未配置按量付费选项。",
+    "Deleted cookies for": "已删除以下对象的 Cookie：",
+    "Failed to save cloud permission settings:": "保存云端权限设置失败：",
+    "Configure global network secrets and environment variables for your": "配置全局网络密钥和环境变量，适用于",
+    "Configure global network secrets for your": "配置全局网络密钥，适用于",
+    "Web (desktop, remote agents, enterprise)": "网页版（桌面端、远程智能体、企业版）",
+    "Web (desktop, remote agents, enterprise, PWA)": "网页版（桌面端、远程智能体、企业版、PWA）",
+    "Web (mobile, remote agents, enterprise)": "网页版（移动端、远程智能体、企业版）",
+    "Web (mobile, remote agents, enterprise, PWA)": "网页版（移动端、远程智能体、企业版、PWA）",
+    "Extension (Cider, remote agents)": "扩展（Cider、远程智能体）",
+    "Redeemed": "已兑换",
+    "Use each model's recommended thinking level. Turn off to choose thinking levels manually.": "使用各模型推荐的思考强度。关闭后可手动选择思考强度。",
+    "Uses standalone Antigravity chords (e.g. Ctrl+I Focus Input, Ctrl+Shift+O New Conversation, Ctrl+K Picker in chat, Ctrl+, Settings, Ctrl+[/] History). Replaces Go to Symbol (Ctrl+Shift+O) and Trigger Suggest (Ctrl+I), and rebinds VS Code Settings to Ctrl+Alt+,.": "使用独立的 Antigravity 快捷键（如 Ctrl+I 聚焦输入框，Ctrl+Shift+O 新建对话，Ctrl+K 打开聊天选择器，Ctrl+, 打开设置，Ctrl+[/] 浏览历史）。会覆盖“转到符号”（Ctrl+Shift+O）和“触发建议”（Ctrl+I），并将 VS Code 设置改为 Ctrl+Alt+,。",
+    "Conflict: also assigned to": "快捷键冲突，也已分配给",
+    "Failed to delete recordings:": "删除录制内容失败：",
+    "Auth code for": "授权码用于",
+    "Error signing in to MCP server:": "登录 MCP 服务器时出错：",
+    "Error submitting auth code:": "提交授权码时出错：",
+    "Error disconnecting MCP server:": "断开 MCP 服务器连接时出错：",
+    "Failed to write MCP config": "写入 MCP 配置失败",
+    "Error restarting MCP server:": "重启 MCP 服务器时出错：",
+    "Error refreshing MCP servers:": "刷新 MCP 服务器时出错：",
+    "Authorization code for": "授权码用于",
+    "Couldn't load apps:": "无法加载应用：",
+    "Couldn't disconnect": "无法断开连接：",
+    "Failed to save project settings:": "保存项目设置失败：",
+    "Failed to save project permissions:": "保存项目权限失败：",
+    "Connecting to": "正在连接到",
+    "You're signing in on": "你正在以下位置登录：",
+    "Connected to": "已连接到",
+    "This window's agents, files, and terminals are on": "此窗口的智能体、文件和终端位于",
+    "Pay-as-you-go usage is not enabled": "尚未启用按量付费",
+    "Pay-as-you-go usage is not enabled for your organization. Turn on pay-as-you-go billing or ask your admin to continue.": "你的组织尚未启用按量付费。请开启按量计费或联系管理员后继续。",
+    "A file already exists at": "该位置已存在文件：",
+    "In 1 hour": "1 小时后",
+    "In 3 hours": "3 小时后",
+    "Tomorrow": "明天",
+    "Mon 9:00 AM": "周一上午 9:00",
+    "Failed to unarchive project:": "取消项目归档失败：",
+    "Failed to select workspace:": "选择工作区失败：",
+    "Sort and filter conversations (": "排序和筛选对话 (",
+    "Help us improve": "帮助我们改进",
+    "Could not apply the selected permissions:": "无法应用所选权限：",
+    "Unfold lines": "展开行",
+    "Keep track of your current AI Credits in the": "查看当前 AI 点数，请前往",
+    "Move pointer": "移动指针",
+    "Drag": "拖动",
+    "Press key": "按键",
+    "Model unavailable, retrying in": "模型不可用，距离重试还有",
+    "Started voice chat ·": "已开始语音聊天 ·",
+    "Stopped voice chat ·": "已停止语音聊天 ·",
+    "Sent response:": "已发送回复：",
+    "Failed to send response:": "发送回复失败：",
+    "Rewind": "回退",
+    "Send all (": "全部发送 (",
+    "Conflicts with your configured Ask permission:": "与已配置的“询问”权限冲突：",
+    "Requires manual confirmation:": "需要手动确认：",
+    "Already saved in": "已保存至",
+    "Confirmation required": "需要确认",
+    "Confirmation": "确认",
+    "I’ll enter it": "我来输入",
+    "Retry loading sign-in for": "重新加载登录信息：",
+    "MCP server requires configuration parameters before it can be started.": "启动 MCP 服务器前，需要先配置参数。",
+    "Couldn't load plugin configuration:": "无法加载插件配置：",
+    "Retry loading": "重新加载",
+    "Sign in to": "登录到",
+    "Account this MCP server uses:": "此 MCP 服务器使用的账号：",
+    "UI Plugin": "界面插件",
+    "Adding": "正在添加",
+    "Enabling": "正在启用",
+    "Unable to search @": "无法搜索 @",
+    "Searching as": "搜索身份：",
+    "Enable Word Wrap": "启用自动换行",
+    "Minimum length is": "最短长度为",
+    "Maximum length is": "最长长度为",
+    "Open URL in system browser:": "用系统浏览器打开网址：",
+    "Where the agent runs, current:": "智能体运行位置，当前为：",
+    "Clone from": "克隆自",
+    "No connectors match “": "没有匹配的连接器：“",
+    "Failed to save settings:": "保存设置失败：",
+    "Open Google Chrome on": "在以下设备上打开 Google Chrome：",
+    "Using default workspace name": "使用默认工作区名称",
+    "Using default worktree name": "使用默认工作树名称",
+    "Detached at": "分离于",
+    "Checked out in": "已检出到",
+    "Worktree from": "工作树基于",
+    "Resets in": "距重置还有",
+    "Reorder": "重新排序",
+    "Could not open folder:": "无法打开文件夹：",
+    "Retrying transcription (attempt": "正在重试转录（第",
+    "Ask a side question": "发起侧问",
+    "Credentials expire in": "凭据距离过期还有",
+    "This will remove it from your MCP configuration.": "此操作会将它从 MCP 配置中移除。",
+    "More actions for": "更多操作：",
+    "Upload all local (": "上传全部本地项 (",
+    "Add a remote MCP server by URL to use its tools in your agents.": "通过网址添加远程 MCP 服务器，让智能体使用它的工具。",
+    "This deletes the server from your plugins and signs you out of it.": "此操作会从插件列表中删除该服务器，并退出相应账号。",
+    "Messaging subagents isn't supported in": "以下环境不支持向子智能体发送消息：",
+    "Original conversation was deleted": "原对话已删除",
+    "Good to see you,": "很高兴见到你，",
+    "Show in Sidebar (": "在侧边栏中显示 (",
+    "Snoozed": "已推迟提醒",
+    "Edit side question title:": "编辑侧问标题：",
+    "Preview unavailable —": "无法预览 —",
+    "Connect an account for": "为以下对象连接账号：",
+    "An automation with ID": "自动化任务 ID：",
+    "An automation with the ID “": "自动化任务的 ID 为“",
+    "Dragging": "正在拖动",
+    "Selecting": "正在选择",
+    "Scrolling": "正在滚动",
+    "A password or secure field is on screen": "屏幕上有密码或安全输入框",
+    "No active computer session": "没有活动的计算机会话",
+    "Live preview unavailable ·": "无法实时预览 ·",
+    "Live tab of": "实时标签页：",
+    "No active browser session": "没有活动的浏览器会话",
+    "Low contrast ratio (": "对比度较低 (",
+    "Failed to load instances:": "加载实例失败：",
+    "You can close this tab and return to your IDE.": "你可以关闭此标签页，返回 IDE。",
+    "Please verify your account to continue using Jetski.": "请验证账号以继续使用 Jetski。",
+    "Mute Jetski": "静音 Jetski",
+    "Unmute Jetski": "取消静音 Jetski",
+    "Browser control action was pre-empted": "浏览器控制操作已被其他操作抢占",
+    "Audio transcription session timed out during rollover": "切换音频转写会话时超时",
+    "Audio transcription stream backpressured": "音频转写流因处理速度不足而受阻",
+    "Browser frame reader disposed": "浏览器帧读取器已释放",
+    "Invalid browser frame target": "浏览器帧目标无效",
+    "Invalid browser frame payload": "浏览器帧数据无效",
+    "Invalid rootConversationId": "rootConversationId 无效",
+    "Missing view session ID": "缺少视图会话 ID",
+    "Loopback sidecar renderer disabled": "本地回环辅助进程的渲染器已停用",
+    "Queued messages updated before reorder completed": "重新排序完成前，队列中的消息已更新",
+    "Queued message reorder compensation could not resolve new message id": "修正排队消息的顺序时无法确定新消息 ID",
+    "Host did not answer storage request within 2000ms": "主机未在 2000 毫秒内响应存储请求",
+    "Stream data received before response headers": "在响应头之前收到了流数据",
+    "Stream ended before response headers": "收到响应头之前，数据流已结束",
+    "Client streaming is not supported": "不支持客户端流式传输"
   },
   "prefix": {
     "Plugins are packaged collections of skills and MCPs to help the Agent in": "插件是技能和 MCP 的打包集合，用于帮助 ",
@@ -22891,6 +23481,38 @@
     "headers": "请求头"
   },
   "regex": [
+    {
+      "pattern": "^Scroll to Bottom \\((\\d+) unread\\)$",
+      "replacement": "滚动到底部（$1 条未读）"
+    },
+    {
+      "pattern": "^(\\d+) computer steps$",
+      "replacement": "$1 个计算机操作步骤"
+    },
+    {
+      "pattern": "^(\\d+) models selected$",
+      "replacement": "已选择 $1 个模型"
+    },
+    {
+      "pattern": "^(\\d+) project invitations$",
+      "replacement": "$1 个项目邀请"
+    },
+    {
+      "pattern": "^(\\d+) hidden hosts$",
+      "replacement": "已隐藏 $1 台主机"
+    },
+    {
+      "pattern": "^(\\d+) new team agents available$",
+      "replacement": "有 $1 个新团队智能体可用"
+    },
+    {
+      "pattern": "^(\\d+) new agents available$",
+      "replacement": "有 $1 个新智能体可用"
+    },
+    {
+      "pattern": "^(\\d+) skills uploaded to Remote$",
+      "replacement": "已向远程环境上传 $1 项技能"
+    },
     {
       "pattern": "^script timed out after (\\d+)ms$",
       "replacement": "脚本超时（$1 毫秒后）"
@@ -23846,6 +24468,138 @@
     {
       "pattern": "^You have used some of your 5-hour limit, it will fully refresh in (.+)\\.$",
       "replacement": "你已使用部分 5 小时限额，将在 $1后完全恢复。"
+    },
+    {
+      "pattern": "^Sign-ins to (.+) are kept in the cloud with your account\\. Other credentials stay on this machine\\. Credentials are only sent to the domains listed\\.$",
+      "replacement": "$1 的登录信息随账号保存在云端。其他凭据保留在此设备上。凭据只发送到列出的域名。"
+    },
+    {
+      "pattern": "^Sign-ins to (.+) are kept in the cloud with your account\\. Credentials are only sent to the domains listed\\.$",
+      "replacement": "$1 的登录信息随账号保存在云端。凭据只发送到列出的域名。"
+    },
+    {
+      "pattern": "^Click again in (.+)\\.$",
+      "replacement": "请在 $1 中再次点击。"
+    },
+    {
+      "pattern": "^No audio from (.+)\\. Switch mic$",
+      "replacement": "未检测到来自 $1 的声音。切换麦克风"
+    },
+    {
+      "pattern": "^No audio from (.+)\\. Switch microphone\\.$",
+      "replacement": "未检测到来自 $1 的声音。请切换麦克风。"
+    },
+    {
+      "pattern": "^No audio from (.+)$",
+      "replacement": "未检测到来自 $1 的声音"
+    },
+    {
+      "pattern": "^See more in (.+)$",
+      "replacement": "查看更多“$1”中的内容"
+    },
+    {
+      "pattern": "^See less in (.+)$",
+      "replacement": "收起“$1”中的部分内容"
+    },
+    {
+      "pattern": "^Managed by the (.+) automation$",
+      "replacement": "由自动化任务“$1”管理"
+    },
+    {
+      "pattern": "^Managed by the (.+) plugin$",
+      "replacement": "由插件“$1”管理"
+    },
+    {
+      "pattern": "^Trusted through (.+)$",
+      "replacement": "通过 $1 获得信任"
+    },
+    {
+      "pattern": "^This plugin in (.+) may have looser code review\\. Review its contents before adding the bundle\\.$",
+      "replacement": "$1 中的这个插件可能未经过严格的代码审核。添加插件包前，请先检查插件内容。"
+    },
+    {
+      "pattern": "^These plugins in (.+) may have looser code review\\. Review their contents before adding the bundle\\.$",
+      "replacement": "$1 中的这些插件可能未经过严格的代码审核。添加插件包前，请先检查插件内容。"
+    },
+    {
+      "pattern": "^Allow stays disabled until (.+) verifies this app\\. You can wait, retry, or deny\\.$",
+      "replacement": "在 $1 验证此应用前，无法点击“允许”。你可以等待、重试或拒绝。"
+    },
+    {
+      "pattern": "^Couldn’t verify this app with (.+)\\. Allow stays disabled — retry or deny\\.$",
+      "replacement": "无法通过 $1 验证此应用。暂时无法点击“允许”，请重试或拒绝。"
+    },
+    {
+      "pattern": "^Couldn’t verify this app with (.+)\\. Allow stays disabled — deny this request\\.$",
+      "replacement": "无法通过 $1 验证此应用。暂时无法点击“允许”，请拒绝此请求。"
+    },
+    {
+      "pattern": "^Context window about (\\d{1,3}(?:\\.\\d+)?)% full, compacted since the last response$",
+      "replacement": "上下文窗口已用约 $1%，上次回复后已压缩"
+    },
+    {
+      "pattern": "^Context window (\\d{1,3}(?:\\.\\d+)?)% full$",
+      "replacement": "上下文窗口已用 $1%"
+    },
+    {
+      "pattern": "^Mute Jetski \\((.+)\\)$",
+      "replacement": "静音 Jetski（$1）"
+    },
+    {
+      "pattern": "^Unmute Jetski \\((.+)\\)$",
+      "replacement": "取消静音 Jetski（$1）"
+    },
+    {
+      "pattern": "^Show (\\d+) more\\.\\.\\.$",
+      "replacement": "再显示 $1 项…"
+    },
+    {
+      "pattern": "^Restore (\\d+) cleared$",
+      "replacement": "恢复已清除的 $1 项"
+    },
+    {
+      "pattern": "^Loading page (\\d+)\\.\\.\\.$",
+      "replacement": "正在加载第 $1 页…"
+    },
+    {
+      "pattern": "^Hid ([a-zA-Z0-9_@.:\\[\\]-]+)$",
+      "replacement": "已隐藏 $1"
+    },
+    {
+      "pattern": "^Showing ([a-zA-Z0-9_@.:\\[\\]-]+) again$",
+      "replacement": "已重新显示 $1"
+    },
+    {
+      "pattern": "^Build with (.+) Plugins$",
+      "replacement": "使用 $1 插件构建"
+    },
+    {
+      "pattern": "^Moved (.+) up$",
+      "replacement": "已将 $1 上移"
+    },
+    {
+      "pattern": "^Moved (.+) down$",
+      "replacement": "已将 $1 下移"
+    },
+    {
+      "pattern": "^Work in ((?:[a-zA-Z][a-zA-Z0-9+.-]*://|[a-zA-Z]:[\\\\/]|/).+)$",
+      "replacement": "在 $1 中工作"
+    },
+    {
+      "pattern": "^Generate with (.+) 🍌$",
+      "replacement": "使用 $1 生成 🍌"
+    },
+    {
+      "pattern": "^Generating with (.+) 🍌$",
+      "replacement": "正在使用 $1 生成 🍌"
+    },
+    {
+      "pattern": "^Generated with (.+) 🍌$",
+      "replacement": "已使用 $1 生成 🍌"
+    },
+    {
+      "pattern": "^Screenshot for (.+)$",
+      "replacement": "$1 的截图"
     }
   ],
   "exempt": [
@@ -23942,7 +24696,13 @@
     "tray.js": [
       {
         "find": "(count > 0 ? `${count}` : 'No') +\n                    ' agent' +\n                    (count === 1 ? '' : 's') +\n                    ' running'",
-        "replace": "count > 0 ? `${count} 个智能体运行中` : '没有智能体在运行'"
+        "replace": "count > 0 ? `${count} 个智能体运行中` : '没有智能体在运行'",
+        "alt": [
+          {
+            "find": "(count > 0 ? `${count}` : 'No') +\n        ' agent' +\n        (count === 1 ? '' : 's') +\n        ' running'",
+            "replace": "count > 0 ? `${count} 个智能体运行中` : '没有智能体在运行'"
+          }
+        ]
       }
     ],
     "main.js": [
@@ -24243,6 +25003,11 @@
       {
         "find": "return \"Couldn't connect to the SSH host. Try ssh to it in a terminal, and see the Antigravity log for details.\";",
         "replace": "return \"无法连接到 SSH 主机。请在终端里尝试 ssh 连接，并查看 Antigravity 日志了解详情。\";"
+      },
+      {
+        "find": "return 'The remote server is out of date. Reconnect to restart and update it.';",
+        "replace": "return '远程服务器版本过旧。请重新连接以重启并更新服务器。';",
+        "since": "2.40.0"
       }
     ],
     "remote/sshErrorText.js": [
@@ -24295,6 +25060,18 @@
       {
         "find": ": `Agents keep running on ${host} unless its server stopped.`;",
         "replace": ": `除非服务器已停止，否则智能体仍在 ${host} 上运行。`;"
+      },
+      {
+        "find": "reconnect: 'Reconnect',",
+        "replace": "reconnect: '重新连接',"
+      },
+      {
+        "find": "stop: 'Stop Server',",
+        "replace": "stop: '停止服务器',"
+      },
+      {
+        "find": "close: 'Close',",
+        "replace": "close: '关闭',"
       }
     ],
     "remote/remoteManager.js": [
@@ -24340,7 +25117,52 @@
       },
       {
         "find": "detail: `Any ${what} still running on it stops. The server starts again with this app's version.`,",
-        "replace": "detail: `其中仍在运行的${what}会停止。服务器将随本应用的版本重新启动。`,"
+        "replace": "detail: `其中仍在运行的${what}会停止。服务器将随本应用的版本重新启动。`,",
+        "removedWhen": "skipping automatic attach."
+      },
+      {
+        "find": "buttons: ['Take Over', 'Cancel']",
+        "replace": "buttons: ['接管', '取消']"
+      },
+      {
+        "find": "title: 'Shared home directory'",
+        "replace": "title: '共享主目录'"
+      },
+      {
+        "find": "buttons: ['Allow', \"Don't Allow\"]",
+        "replace": "buttons: ['允许', '不允许']"
+      },
+      {
+        "find": "title: 'Microphone access'",
+        "replace": "title: '麦克风访问权限'"
+      },
+      {
+        "find": "buttons: ['Sign In', 'Cancel']",
+        "replace": "buttons: ['登录', '取消']"
+      },
+      {
+        "find": "title: 'Sign in'",
+        "replace": "title: '登录'"
+      },
+      {
+        "find": "buttons: ['Continue', 'Cancel']",
+        "replace": "buttons: ['继续', '取消']"
+      },
+      {
+        "find": "message: `Allow ${label} to use your microphone?`,\n            detail: `The page in this window comes from ${label}. If you allow it, that ` +\n                \"host can use this computer's microphone for voice whenever one of \" +\n                'its windows is open. Antigravity asks again after you quit it.',",
+        "replace": "message: `允许 ${label} 使用你的麦克风吗？`,\n            detail: `此窗口中的页面来自 ${label}。允许后，只要该主机有窗口打开，它就能使用本机麦克风进行语音交流。退出 Antigravity 后，下次会再次询问。`,"
+      },
+      {
+        "find": "message: `Sign in to your organization for ${entry.label}?`,\n            detail: 'Continue only if you just chose to sign in with your organization ' +\n                `in this window. ${entry.label} will get access to your ` +\n                \"organization's Google Cloud account.\\n\" +\n                (names\n                    ? `Workforce pool: ${names[1]}  Provider: ${names[2]}`\n                    : `Identity provider: ${provider}`),",
+        "replace": "message: `要为 ${entry.label} 登录你的组织吗？`,\n            detail: `仅当你刚在此窗口中选择了通过组织登录时，才应继续。${entry.label} 将获得你所在组织的 Google Cloud 账号访问权限。\\n` +\n                (names ? `员工身份池：${names[1]}  提供方：${names[2]}` : `身份提供方：${provider}`),"
+      },
+      {
+        "find": "message: `Finish this sign-in on ${entry.label}?`,\n            detail: `Continue only if you just chose to sign in from the ${entry.label} ` +\n                'window. Your browser opens the sign-in page; once you sign in, ' +\n                `${entry.label} gets access to that account.\\n` +\n                `Sign-in page: ${(0, types_1.sanitizeRemoteText)(new URL(origin).host, 200)}`,",
+        "replace": "message: `要在 ${entry.label} 上完成此次登录吗？`,\n            detail: `仅当你刚从 ${entry.label} 窗口发起登录时，才应继续。浏览器将打开登录页面。登录后，${entry.label} 将获得该账号的访问权限。\\n登录页面：${(0, types_1.sanitizeRemoteText)(new URL(origin).host, 200)}`,"
+      },
+      {
+        "find": "message: own\n            ? `This window's Antigravity server runs on ${host}, another machine that shares your home directory.`\n            : live\n                ? `Your Antigravity server runs on ${host}, another machine that shares your home directory.`\n                : `${host}, another machine that shares your home directory, started your Antigravity server.`,\n        detail: own\n            ? `${label} reached ${here} this time. Cancel and reconnect to try again for ${host}, or take over to stop the server on ${host}, and its agents, and run it on ${here} instead.`\n            : live\n                ? `${label} reached ${here}. Take over to stop the server on ${host}, and its agents, and run it on ${here} instead. To keep it running, connect to ${host}.`\n                : `${label} reached ${here}. Take over only if that server no longer runs, for example if ${host} was shut down or replaced: if it still runs, both servers would write the same files. To check, connect to ${host}.`,",
+        "replace": "message: own\n            ? `此窗口的 Antigravity 服务器正在另一台共享主目录的计算机 ${host} 上运行。`\n            : live ? `你的 Antigravity 服务器正在另一台共享主目录的计算机 ${host} 上运行。`\n                : `另一台共享主目录的计算机 ${host} 曾启动你的 Antigravity 服务器。`,\n        detail: own\n            ? `${label} 本次连接到了 ${here}。取消并重新连接可重试 ${host}。接管将停止 ${host} 上的服务器及其智能体，改在 ${here} 上运行。`\n            : live ? `${label} 连接到了 ${here}。接管将停止 ${host} 上的服务器及其智能体，改在 ${here} 上运行。如要保持其运行，请连接到 ${host}。`\n                : `${label} 连接到了 ${here}。仅在原服务器已停止时接管，例如 ${host} 已关机或更换。否则两台服务器会同时写入相同文件。请连接到 ${host} 核实。`,"
       }
     ],
     "remote/sshPrompts.js": [
@@ -24489,6 +25311,59 @@
       {
         "find": "buttons: [...snapshot.map(({ label }) => label), 'Cancel'],",
         "replace": "buttons: [...snapshot.map(({ label }) => label), '取消'],"
+      }
+    ],
+    "computer/desktopTrayController.js": [
+      {
+        "find": "label: 'Stop all desktop agents'",
+        "replace": "label: '停止所有桌面智能体'",
+        "alt": [
+          {
+            "find": "label: 'Stop all agents'",
+            "replace": "label: '停止所有智能体'"
+          }
+        ]
+      },
+      {
+        "find": "label: 'Review in Hub'",
+        "replace": "label: '在主窗口中查看'"
+      },
+      {
+        "find": "? 'Deny && Stop' : 'Stop'",
+        "replace": "? '拒绝并停止' : '停止'"
+      },
+      {
+        "find": "needs_confirmation: 'Needs confirmation'",
+        "replace": "needs_confirmation: '等待确认'"
+      },
+      {
+        "find": "needs_permission: 'Needs permission'",
+        "replace": "needs_permission: '等待授权'"
+      },
+      {
+        "find": "in_control: \"You're in control\"",
+        "replace": "in_control: '由你控制'"
+      },
+      {
+        "find": "working: 'Working'",
+        "replace": "working: '工作中'"
+      }
+    ],
+    "customWindowControls.js": [
+      {
+        "find": "minimize: 'Minimize',",
+        "replace": "minimize: '最小化',",
+        "since": "2.40.0"
+      },
+      {
+        "find": "maximize: 'Maximize',",
+        "replace": "maximize: '最大化',",
+        "since": "2.40.0"
+      },
+      {
+        "find": "close: 'Close',",
+        "replace": "close: '关闭',",
+        "since": "2.40.0"
       }
     ]
   },
@@ -24846,12 +25721,14 @@
       {
         "t": "js",
         "f": "'Waiting: turn ended, asleep on the board until a post wakes it'",
-        "r": "'等待中：本轮已结束，在板上休眠，直到有帖子唤醒它'"
+        "r": "'等待中：本轮已结束，在板上休眠，直到有帖子唤醒它'",
+        "legacy": true
       },
       {
         "t": "js",
         "f": "'Killed: removed from the swarm'",
-        "r": "'已终止：已从集群中移除'"
+        "r": "'已终止：已从集群中移除'",
+        "legacy": true
       },
       {
         "t": "js",

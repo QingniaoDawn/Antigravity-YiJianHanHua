@@ -47,17 +47,19 @@ echo ""
 # ---------- 找Python ----------
 PYCMD=""
 if command -v python3 >/dev/null 2>&1; then
-  if python3 -c 'import sys; sys.exit(0 if sys.version_info>=(3,8) else 1)' 2>/dev/null; then
+  if python3 -I -B -c 'import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info>=(3,8) else 1)' 2>/dev/null; then
     PYCMD="python3"
   fi
 fi
 if [ -z "$PYCMD" ] && command -v python >/dev/null 2>&1; then
-  if python -c 'import sys; sys.exit(0 if sys.version_info>=(3,8) else 1)' 2>/dev/null; then
+  if python -I -B -c 'import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info>=(3,8) else 1)' 2>/dev/null; then
     PYCMD="python"
   fi
 fi
 if [ -z "$PYCMD" ] && command -v py >/dev/null 2>&1; then
-  PYCMD="py -3"
+  if py -3 -I -B -c 'import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info>=(3,8) else 1)' 2>/dev/null; then
+    PYCMD="py -3"
+  fi
 fi
 
 if [ -z "$PYCMD" ]; then
@@ -107,7 +109,7 @@ fi
 echo "[✓] 已找到 codesign（macOS 签名工具）"
 echo ""
 
-$PYCMD "$PY_FILE"
+$PYCMD -I -B "$PY_FILE"
 EXITCODE=$?
 
 echo ""
@@ -116,8 +118,7 @@ echo ""
 # 用户只看到黑窗一闪，会当成"按任意键就闪退"。留一步确认，结果才看得见。
 if [ "$EXITCODE" = "0" ]; then
   echo "  [完成] 程序正常结束（退出码 0）。"
-  echo "  如果你并没有看到「汉化完成」，说明刚才只是取消或没选任何操作，"
-  echo "  软件没有被改动。重新双击本文件、按提示选择 1 即可。"
+  echo "  请查看上方操作结果，或使用菜单 3 检查状态。"
 elif [ "$EXITCODE" = "130" ]; then
   # 130 有两种来源：一是在主菜单按 Ctrl+C（确实什么都没做），
   # 二是操作做完后在"按回车返回"处按 Ctrl+C（事情已经做了）。
@@ -127,7 +128,7 @@ elif [ "$EXITCODE" = "130" ]; then
 else
   echo "  [提示] 执行未成功结束，退出码 $EXITCODE。"
   echo "  常见原因见 README 的「常见问题」一节；"
-  echo "  若目录下生成了 hanhua_error_log.txt，一并附上。"
+  echo "  分享错误日志前，请删除路径、账号等敏感信息。"
 fi
 echo ""
 # 这里绝对不要重定向 stderr：read -p 的提示文字就是写到 stderr 的，

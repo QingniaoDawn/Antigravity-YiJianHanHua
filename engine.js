@@ -1,9 +1,9 @@
 // =============================================================================
-// Antigravity 一键汉化引擎 v1.13
+// Antigravity 一键汉化引擎 v1.14
 // 设计要点：
 //   - 纯 Web API（无 require/network），preload 沙箱环境可用
 //   - 多级瀑布翻译管道 + O(1) 缓存
-//   - 输入框/代码区/思考链物理隔离（最全防护集）
+//   - 输入框、代码区及对话内容保护
 //   - 微任务批量调度 + 防重入锁 + 熔断器（杜绝 CPU 风暴）
 //   - Shadow DOM 穿透 + SPA 路由 + 焦点恢复全生命周期兜底
 //   - 改写宿主全局 API 的每一处都包 try/catch：引擎自身出错绝不允许外溢成
@@ -17,7 +17,7 @@
 
     // ---------------- 1. 词典数据（由部署脚本注入） ----------------
     var DATA = /*__AGY_ZH_DATA__*/ {};
-    var DICT = DATA.exact || {};
+    var DICT = Object.assign(Object.create(null), DATA.exact || {});
     var PREFIX_RULES = DATA.prefix || {};
     var CORE = DATA.core || {};
     var REGEX_RULES = [];
@@ -142,7 +142,7 @@
         if (!text || typeof text !== 'string') return text;
         var trimmed = text.trim();
         if (!trimmed) return text;
-        var pm = PUNCT_MAP[trimmed];
+        var pm = Object.prototype.hasOwnProperty.call(PUNCT_MAP, trimmed) ? PUNCT_MAP[trimmed] : undefined;
         if (pm !== undefined) return text.replace(trimmed, pm);
         if (!LETTER_RE.test(trimmed)) return text; // 纯中文/数字/标点：零开销返回（收敛关键）
 
@@ -291,7 +291,8 @@
                 // 多词同理：整串里只要夹着 URL / 文件名 / 锚点，逐词替换会改坏链接本身。
                 // 实测 "See [go/jetski-agent-sidecars#trusted-locations](...)" 会把
                 // "jetski-agent" 变成 "jetski-智能体"，链接直接失效。整串原样返回。
-                if (/https?:\/\//i.test(t) || /\bgo\/[\w-]/i.test(t) ||
+                if (/\b[a-z][a-z0-9+.-]*:\/\//i.test(t) || /\b[a-z]:[\\/]/i.test(t) ||
+                    /\bgo\/[\w-]/i.test(t) ||
                     /#[\w-]{2,}/.test(t) || /[\\/][\w.-]+\.[a-z]{2,4}\b/i.test(t)) return t;
                 var rt2 = t.replace(CORE_UNION, function (w) {
                     var v = CORE[w.toLowerCase()];
@@ -337,6 +338,14 @@
     var EDITABLE_TITLE_SEL = 'span.truncate.inline-block';
 
     var CONTENT_SEL = [
+        // 只隔离文件数据区，保留查看器外层的筛选、清除等界面控件。
+        '[data-testid="csv-scroll-viewport"]',
+        '[data-testid="file-title-name"]',
+        '[data-testid="markdown-frontmatter"]',
+        '[data-markdown-scope] [data-markdown-root]',
+        '[data-testid="notebook-viewer"] [data-markdown-root]',
+        '[data-testid="artifact-view"] [data-markdown-root]',
+        '[data-testid="commentable-content"] [data-markdown-root]',
         '[data-testid="conversation-view"] [data-markdown-root]',
         '[data-testid="agent-response"] [data-markdown-root]',
         '[data-testid="user-message"] [data-markdown-root]',
@@ -431,7 +440,7 @@
         if (skipTags[element.tagName]) return true;
 
         // 2. 输入框/富文本编辑器（绝对物理免疫）
-        if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') return true;
+        if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable) return true;
         if (element.getAttribute && (
             element.getAttribute('contenteditable') === 'true' ||
             element.getAttribute('role') === 'textbox' ||
@@ -459,9 +468,11 @@
         if (element.closest && element.closest('button[data-testid="thinking-collapsible-trigger"]')) return false;
 
         // 5. 执行步骤药丸标签放行（Ran/Edited/Viewed 等 ≤25 字符，且不在用户输入/正文内）
-        var textContent = (element.innerText || element.textContent || '').trim();
-        var isActionPill = textContent.length <= 25 && ACTION_PILL_RE.test(textContent);
-        if (element.tagName === 'CODE') { if (!isActionPill) return true; }
+        // 只有 CODE 需要区分操作标签。逐个读取其它元素的 innerText 会触发布局计算。
+        if (element.tagName === 'CODE') {
+            var textContent = (element.innerText || element.textContent || '').trim();
+            if (textContent.length > 25 || !ACTION_PILL_RE.test(textContent)) return true;
+        }
         if (element.tagName === 'PRE') return true;
 
         // 6. 代码标记属性
@@ -470,7 +481,7 @@
                 element.getAttribute('data-line') || element.getAttribute('data-line-number')) return true;
         }
 
-        // 7. 向上递归检查祖先（思考链/用户消息/代码编辑器/输入区容器）
+        // 7. 向上递归检查祖先（对话内容/代码编辑器/输入区容器）
         var cur = element;
         while (cur && cur !== document.body) {
             if (skipCache.has(cur)) return skipCache.get(cur);
@@ -492,7 +503,8 @@
                     cur.getAttribute('contenteditable') === 'true' ||
                     cur.getAttribute('role') === 'textbox') return true;
             }
-            if (cur.tagName === 'PRE') return true;
+            // 动态修改 code 内部的 span 时，可能没有从 code 本身开始遍历。
+            if (cur.tagName === 'PRE' || (cur !== element && cur.tagName === 'CODE')) return true;
             cur = cur.parentElement;
         }
         return false;
@@ -508,12 +520,19 @@
     var translatedNodes = new WeakSet();
 
     // 属性提示文案翻译：placeholder/title/data-tooltip 是纯展示内容，
-    // 即使元素位于输入区/思考链等跳过区也可以安全翻译（ATTRS 不含 value/aria-label）
+    // 先排除正文和代码，保留输入框占位提示（ATTRS 不含 value/aria-label）
     function translateAttrs(node) {
         if (!node.hasAttribute) return;
+        // 大多数元素没有提示属性，无需在长对话里逐个向上查找容器。
+        var first = 0;
+        while (first < ATTRS.length && !node.hasAttribute(ATTRS[first])) first++;
+        if (first === ATTRS.length) return;
         // 对话正文里的属性（链接 title、图片 alt 等）属于内容，同样不碰
         if (inContentRoot(node)) return;
-        for (var a = 0; a < ATTRS.length; a++) {
+        if (node.closest && node.closest('[data-ag-localization-skip],pre,code,.cursor-edit,' +
+            '.monaco-editor,.cm-editor,[data-testid="thinking-collapsible-content"],' +
+            '[data-testid="thought-content"],[data-testid="thinking-content"],[data-testid="thought-box"]')) return;
+        for (var a = first; a < ATTRS.length; a++) {
             var attr = ATTRS[a];
             if (node.hasAttribute(attr)) {
                 var attrVal = node.getAttribute(attr);
@@ -533,7 +552,35 @@
     // 逐节点翻译只能得到「否 自动化 yet」，整句永远匹配不上词典。
     // 处理方式：节点数量**不变**（译文写进第一个节点，其余置空），React 卸载时
     // 仍能按原索引找到所有节点，不会出 removeChild 之类的错误。
+    // 只保存已合并短句的原始片段。宿主常单独更新数字，不能把新值接到旧译文后。
+    var textRuns = new WeakMap();
+    var pendingRuns = new Set();
+    function refreshTextRun(el) {
+        var run = textRuns.get(el);
+        if (!run || !el.isConnected) return;
+        var changed = run.length !== el.childNodes.length;
+        for (var i = 0; i < run.length; i++) {
+            var part = run[i];
+            if (part.node !== el.childNodes[i] || part.node.nodeValue !== part.output) changed = true;
+        }
+        if (!changed) return; // 忽略引擎自己的写入通知
+        textRuns.delete(el);
+        for (var j = 0; j < run.length; j++) {
+            var old = run[j];
+            if (old.node.parentNode !== el) continue;
+            translatedNodes.delete(old.node);
+            if (old.node.nodeValue === old.output && old.output !== old.input) {
+                old.node.nodeValue = old.input;
+            }
+        }
+        // 复用首次扫描的正文、代码和标题保护。重建前先保留宿主刚改的节点。
+        if (el.childNodes.length <= 8) translateNode(el);
+    }
     function translateTextRun(el) {
+        if (textRuns.has(el)) {
+            refreshTextRun(el);
+            return true;
+        }
         var kids = el.childNodes;
         if (!kids || kids.length < 2 || kids.length > 8) return false;
         var total = '';
@@ -545,11 +592,17 @@
         if (!trimmed || trimmed.length > 140) return false;
         if (trimmed.indexOf(' ') < 0) return false;      // 单词无需整句处理
         if (!LETTER_RE.test(trimmed)) return false;
+        if (knownTitleSet[trimmed] && inTitleSurface(el)) return false;
         var out = translateString(total);
         if (out === total) return false;
-        kids[0].nodeValue = out;
-        for (var j = 1; j < kids.length; j++) kids[j].nodeValue = '';
-        for (var k2 = 0; k2 < kids.length; k2++) translatedNodes.add(kids[k2]);
+        var run = [];
+        for (var j = 0; j < kids.length; j++) {
+            var output = j === 0 ? out : '';
+            run.push({ node: kids[j], input: kids[j].nodeValue, output: output });
+            if (kids[j].nodeValue !== output) kids[j].nodeValue = output;
+            translatedNodes.add(kids[j]);
+        }
+        textRuns.set(el, run);
         return true;
     }
 
@@ -566,7 +619,11 @@
                 return;
             }
             if (shouldSkipNode(node)) { translatedNodes.add(node); return; }
-            var translated = translateString(original);
+            // 两个列表里的角色徽标和用户名相邻，不能对同名用户作全局替换。
+            var roleBadge = (original === 'Admin' || original === 'Member') &&
+                node.parentElement && node.parentElement.matches('span.rounded-full.border.text-xs') &&
+                node.parentElement.closest('[data-testid="project-invites-list"],[data-testid="new-team-agents-list"]');
+            var translated = roleBadge ? (original === 'Admin' ? '管理员' : '成员') : translateString(original);
             if (original !== translated) {
                 node.nodeValue = translated;
                 translatedNodes.add(node);
@@ -574,7 +631,7 @@
                 translatedNodes.add(node);
             }
         } else if (node.nodeType === 1) { // 元素节点
-            translateAttrs(node); // 提示属性优先翻译，不受跳过区限制
+            translateAttrs(node); // 提示属性单独判断保护范围
             if (shouldSkipNode(node)) {
                 // 标题 span 在这里被跳过，顺手把原文记进标题表，供其它渲染面复用
                 try {
@@ -638,29 +695,29 @@
         }
         isTranslating = true;
         try {
-            // 属性变更（提示属性是展示文案，不受跳过区限制）
+            // React 会移动、复用节点。跨批次复用旧的祖先判断，可能把消息当界面翻译。
+            skipCache = new WeakMap();
+            contentCache = new WeakMap();
+            // 属性变更（复用首次扫描的保护判断）
             if (pendingAttrs.size) {
-                pendingAttrs.forEach(function (attrs, target) {
-                    attrs.forEach(function (attrName) {
-                        var v = target.getAttribute && target.getAttribute(attrName);
-                        if (v && LETTER_RE.test(v)) {
-                            var o = translateString(v);
-                            if (v !== o) target.setAttribute(attrName, o);
-                        }
-                    });
+                pendingAttrs.forEach(function (_, target) {
+                    if (target.isConnected) translateAttrs(target);
                 });
                 pendingAttrs.clear();
+            }
+            if (pendingRuns.size) {
+                pendingRuns.forEach(refreshTextRun);
+                pendingRuns.clear();
             }
             // 原地文本变更（characterData）
             if (pendingText.size) {
                 pendingText.forEach(function (node) {
+                    if (!node.isConnected) return;
+                    var parent = node.parentElement;
+                    if (textRuns.has(parent)) return;
                     translatedNodes.delete(node);
-                    var orig = node.nodeValue;
-                    if (orig && orig.trim() && !shouldSkipNode(node)) {
-                        var tr = translateString(orig);
-                        if (orig !== tr) node.nodeValue = tr;
-                        if (!LETTER_RE.test(orig) || orig !== tr) translatedNodes.add(node);
-                    }
+                    if (parent && parent.matches(EDITABLE_TITLE_SEL)) recordTitle(parent);
+                    translateNode(node);
                 });
                 pendingText.clear();
             }
@@ -675,6 +732,7 @@
                 pendingAdded.clear();
                 for (var r = 0; r < roots.length; r++) {
                     var node = roots[r];
+                    if (!node.isConnected) continue;
                     if (node.shadowRoot) observeRoot(node.shadowRoot);
                     translateNode(node);
                 }
@@ -698,6 +756,10 @@
             for (var x = 0; x < mutations.length; x++) {
                 var mu = mutations[x];
                 if (mu.type === 'childList') {
+                    if (textRuns.has(mu.target)) {
+                        pendingRuns.add(mu.target);
+                        need = true;
+                    }
                     var added = mu.addedNodes;
                     for (var y = 0; y < added.length; y++) {
                         var n = added[y];
@@ -706,6 +768,7 @@
                         need = true;
                     }
                 } else if (mu.type === 'characterData') {
+                    if (textRuns.has(mu.target.parentElement)) pendingRuns.add(mu.target.parentElement);
                     pendingText.add(mu.target);
                     need = true;
                 } else if (mu.type === 'attributes') {
@@ -726,11 +789,12 @@
     function observeRoot(root) {
         try {
             if (!root || observedRoots.has(root)) return;
-            observedRoots.add(root);
             var ob = makeObserver();
             ob.observe(root, OBSERVER_CONFIG);
+            observedRoots.add(root);
             observers.push({ ob: ob, root: root });
-            if (observers.length > 60) observers.shift(); // 有界观察器列表
+            // 主体保留在可暂停的列表里。其他活动的 ShadowRoot 继续由浏览器监听。
+            if (observers.length > 60) observers.splice(observers[0].root === document.body ? 1 : 0, 1);
         } catch (_) { /* 观察失败只影响汉化覆盖度，不影响宿主 */ }
     }
 
@@ -746,6 +810,8 @@
     // ---------------- 7. 全生命周期兜底 ----------------
     function safeScan() {
         if (document.body) {
+            skipCache = new WeakMap();
+            contentCache = new WeakMap();
             try { translateNode(document.body); } catch (e) {}
             observeRoot(document.body);
         }
@@ -773,8 +839,36 @@
     // 窗口标题里真正属于界面词的只有极少数状态，收益远小于「改坏用户数据」的风险，
     // 所以这一层直接去掉：宿主怎么设，就怎么显示。
 
+    // 只看 document 和 html 的直接子节点。替换整页时旧 body 的观察器不会迁移。
+    function watchBody() {
+        var html, body;
+        var watcher = new MutationObserver(function () {
+            try { bind(); } catch (_) {}
+        });
+        function bind() {
+            if (html !== document.documentElement || html === undefined) {
+                html = document.documentElement;
+                watcher.disconnect();
+                watcher.observe(document, { childList: true });
+                if (html) watcher.observe(html, { childList: true });
+            }
+            if (body === document.body) return;
+            for (var i = observers.length - 1; i >= 0; i--) {
+                if (observers[i].root !== body) continue;
+                observers[i].ob.disconnect();
+                observers.splice(i, 1);
+                observedRoots.delete(body);
+            }
+            var initial = body === undefined;
+            body = document.body;
+            if (!initial && body) safeScan();
+        }
+        bind();
+    }
+
     function startObserver() {
         safeScan();
+        try { watchBody(); } catch (_) {}
         // 渐进式多阶挂载兜底（托盘唤醒/异步组件挂载延迟）
         var delays = [50, 150, 400, 1000, 2500];
         for (var d = 0; d < delays.length; d++) setTimeout(safeScan, delays[d]);
@@ -813,7 +907,7 @@
 
     // 调试句柄（F12 控制台可用 window.__AGY_ZH_DEBUG__.stats() 查看运行状态）
     window.__AGY_ZH_DEBUG__ = {
-        version: '1.13.0',
+        version: '1.14.0',
         stats: function () {
             return {
                 active: true,

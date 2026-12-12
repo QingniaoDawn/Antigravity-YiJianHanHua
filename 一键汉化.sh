@@ -46,12 +46,12 @@ echo ""
 
 PYCMD=""
 if command -v python3 >/dev/null 2>&1; then
-  if python3 -c 'import sys; sys.exit(0 if sys.version_info>=(3,8) else 1)' 2>/dev/null; then
+  if python3 -I -B -c 'import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info>=(3,8) else 1)' 2>/dev/null; then
     PYCMD="python3"
   fi
 fi
 if [ -z "$PYCMD" ] && command -v python >/dev/null 2>&1; then
-  if python -c 'import sys; sys.exit(0 if sys.version_info>=(3,8) else 1)' 2>/dev/null; then
+  if python -I -B -c 'import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info>=(3,8) else 1)' 2>/dev/null; then
     PYCMD="python"
   fi
 fi
@@ -75,7 +75,7 @@ if ! command -v npx >/dev/null 2>&1; then
 fi
 echo ""
 
-$PYCMD "$PY_FILE" "$@"
+$PYCMD -I -B "$PY_FILE" "$@"
 EXITCODE=$?
 
 # 若带命令行参数直接调用（如 ./一键汉化.sh status），执行完直接返回退出码

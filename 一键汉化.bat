@@ -12,8 +12,8 @@ rem   "xxx is not recognized as an internal or external command".
 rem   Keeping the file ASCII removes the whole class of problems.
 rem   All Chinese text is printed by localize.py, which goes through
 rem   WriteConsoleW and is therefore independent of the console code page.
-setlocal
-cd /d "%~dp0"
+setlocal EnableExtensions DisableDelayedExpansion
+pushd "%~dp0" || goto :NODIR
 
 rem Exit code must be initialized explicitly: cmd inherits the parent
 rem environment, and a leftover EXITCODE=0 would make every failure below
@@ -53,11 +53,16 @@ rem Every python call uses call: pyenv-win and conda ship python as a .bat
 rem shim, and calling a .bat without call never returns - the script would
 rem just end on the spot, which looks exactly like a crash.
 set "PYCMD="
-call python --version >nul 2>&1 && set "PYCMD=python"
-if defined PYCMD goto :VERCHK
-call py -3 --version >nul 2>&1 && set "PYCMD=py -3"
-if defined PYCMD goto :VERCHK
+call python -I -B -c "import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info[1]>=8 else 1)" >nul 2>&1 && set "PYCMD=python"
+if defined PYCMD goto :RUN
+call py -3 -I -B -c "import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info[1]>=8 else 1)" >nul 2>&1 && set "PYCMD=py -3"
+if defined PYCMD goto :RUN
 goto :NOPY
+
+:NODIR
+echo  [ERROR] Cannot open this directory. Extract the full ZIP to a local folder.
+pause
+exit /b 1
 
 :NOLOC
 echo  [ERROR] localize.py was not found next to this file.
@@ -67,30 +72,14 @@ echo  only extracted the .bat to a temp folder. Please extract the WHOLE
 echo  folder first, then run the .bat from there.
 goto :END
 
-:VERCHK
-rem Python 3.8 or newer is required (f-strings and other modern syntax).
-rem Python 2.7 is still common on old machines and must be rejected clearly.
-call %PYCMD% -c "import sys; sys.exit(0 if sys.version_info[0]==3 and sys.version_info[1]>=8 else 1)" >nul 2>&1
-if errorlevel 1 goto :OLDPY
-goto :RUN
-
 :NOPY
-echo  [ERROR] Python not found.
-echo.
-echo  Install Python 3.8 or newer: https://www.python.org/downloads/
-echo  During setup, tick "Add Python to PATH".
-goto :END
-
-:OLDPY
-echo  [ERROR] Python is too old. This tool needs 3.8 or newer.
-echo.
-echo  Your version:
-call %PYCMD% --version
-echo  Download: https://www.python.org/downloads/
+echo  [ERROR] No working Python 3.8 or newer was found.
+echo  Please check your Python installation and PATH.
+echo  https://www.python.org/downloads/
 goto :END
 
 :RUN
-call %PYCMD% localize.py
+call %PYCMD% -I -B localize.py
 set "EXITCODE=%ERRORLEVEL%"
 goto :END
 
@@ -102,8 +91,7 @@ goto :FAILED
 
 :OK
 echo  [OK] Finished, exit code 0.
-echo  If you never saw the completion message above, nothing was changed.
-echo  Run this file again and pick option 1.
+echo  Review the messages above or use menu option 3 to check status.
 goto :PAUSE
 
 :CANCELLED
@@ -119,8 +107,7 @@ goto :PAUSE
 
 :FAILED
 echo  [FAILED] Exit code %EXITCODE%.
-echo  Please screenshot this whole window and send it to the author.
-echo  If a file named hanhua_error_log.txt exists in this folder, attach it.
+echo  Remove sensitive details before sharing any errors or logs.
 goto :PAUSE
 
 :PAUSE
@@ -130,4 +117,5 @@ echo    This window stays open on purpose.
 echo    Press any key to close it.
 echo  ==============================================================
 pause
+popd
 exit /b %EXITCODE%

@@ -11,13 +11,11 @@ Antigravity 一键汉化 __VERSION__（Windows / macOS / Linux 三平台）
   python localize.py update           # 检查更新（查 GitHub Release，只下载不替换）
   可选：--path <安装目录>  --yes（免确认）  --no-kill（仅 Linux：不关进程直接热替换）
 
-流程：杀进程 → 备份 → 解包 → 注入 → 语法门禁 → 打包 → 部署后复检 → 原子替换
-      → 对话标题中文化（三平台：等字节替换 resources/bin/language_server
-        里两段英文提示词，让会话名与章节标题直接生成中文；macOS 签完再验签）
-      →（macOS 追加）代码签名重签 → 启动
-安全：汉化 / 还原 / 状态 / AI 中文化全程仅本地操作，无任何网络行为；唯一例外是
-      「检查更新」，只有你主动点它才会连一次 GitHub（只查版本号，不自动替换）。
-      所有修改幂等可重入；备份永不降级。
+  --isolated --path <副本目录>  仅在可写副本上执行 apply/restore/status，跳过进程、插件、联网打包和启动。
+  --skip-plugins  跳过用户插件。默认内置打包，--use-npx 允许调用可能联网的 npx。
+
+流程：确认目标、备份、解包、注入、校验后替换主包。另处理可用的标题和插件补丁。
+Windows 带证书的标题程序保持原样。菜单 5 检查更新，菜单 4 管理独立回复规则。
 
 跨平台说明：
   本脚本为 Windows / macOS / Linux 三平台共用，按当前系统自动走对应分支。
@@ -175,8 +173,11 @@ TRAY_END = "// ===== [AGY_ZH_TRAY_END] ====="
 CTX_START = "// ===== [AGY_ZH_CTXMENU_START] 原生右键菜单翻译 ====="
 CTX_END = "// ===== [AGY_ZH_CTXMENU_END] ====="
 
-TOOL_VERSION = "v1.23.0"               # 工具版本号（唯一数据源，改这里即可全局生效）
-TESTED_VERSION = "2.38.0"          # 深度适配验证过的版本（Windows 真机实测：2.21.1 / 2.23.1 / 2.24.0 / 2.25.0 / 2.27.0 / 2.28.1 / 2.28.2 / 2.31.0 / 2.31.2 / 2.33.0；2.34.0 离线全量验证 + 运行态抽查 + 真机汉化/还原循环 + 对话标题中文实测；2.35.0 离线全量验证 + 隔离副本端到端（注入 / 重打包 / 还原）+ 词典覆盖率审计；2.37.0 离线全量验证：136 项注入锚点全命中 + 隔离副本端到端（注入 17 文件 / node --check 全过）+ 词典覆盖率审计与补齐；2.38.0 离线全量验证：136 项注入锚点全命中 + 隔离副本端到端（注入 17 文件 / node --check 全过）+ 交付级词典审计（行为差分 / 污染扫描 / 遮挡检查 / 真实注入语法校验），均未做真机 GUI 验证）
+TOOL_VERSION = "v1.24.0"
+TESTED_VERSION = "2.40.0"  # Windows 隔离副本，非真机界面验收
+ISOLATED = False
+SKIP_PLUGINS = False
+USE_NPX = False
 EXIT_CANCELLED = 130                # 用户主动中断（Ctrl+C / 输入流断开）。批处理据此区分"取消"和"出错"
 MARKER_CHECK = b"AGY_ZH_ENGINE_START"   # 用于字节级判断 asar 是否已被汉化
 NODE_OK = False                     # check_env() 探测结果：node 不仅存在，而且实测能跑起来
@@ -184,7 +185,7 @@ NODE_BIN = None                     # 可用的 node 绝对路径。node_check �
 NODE_PROBED = False                 # check_env() 是否已执行过（用来区分"主动降级"和"漏调用"）
 NODE_INFO = "尚未检测"               # 一句话描述探测结果，写进失败日志供排障
 
-# --- 检查更新（全程序唯一的联网入口，仅当用户主动点「检查更新」才会触发）---
+# --- 检查更新（手动触发，另有显式 --use-npx 打包选项）---
 UPDATE_REPO = "QingniaoDawn/Antigravity-YiJianHanHua"
 UPDATE_API = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 UPDATE_PAGE = f"https://github.com/{UPDATE_REPO}/releases/latest"
@@ -197,7 +198,9 @@ IS_WIN = sys.platform == "win32"
 IS_LINUX = sys.platform.startswith("linux")
 
 WIN_PATHS = [
-    os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "antigravity"),
+    os.path.join(os.environ["LOCALAPPDATA"], "Programs", "antigravity") if os.environ.get("LOCALAPPDATA") else None,
+    *[os.path.join(os.environ[k], "Antigravity") for k in
+      ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)") if os.environ.get(k)],
     r"C:\Program Files\Antigravity",
     r"C:\Program Files (x86)\Antigravity",
 ]
@@ -261,34 +264,18 @@ def _scrub_identity(text):
     if not text:
         return text
     try:
-        text = re.sub(r"([A-Za-z]:\\+[Uu]sers\\+)([^\\/:*?\"<>|\s]+)", r"\1<用户>", text)
-        text = re.sub(r"(/Users/)([^/\s]+)", r"\1<用户>", text)
-        text = re.sub(r"(/home/)([^/\s]+)", r"\1<用户>", text)
+        text = re.sub(r"(?i)([A-Z]:[\\/]+Users[\\/]+|/(?:Users|home)/)([^\\/\r\n:;\"'<>|]+)", r"\1<用户>", text)
+        text = re.sub(r"(?i)([a-z][a-z0-9+.-]*://)[^/\s@]+@", r"\1<已隐藏>@", text)
+        # 凭据可能是带引号的 JSON、含空格的值或请求头。隐藏余下整行，避免泄露后半段。
+        text = re.sub(r"""(?i)(\b(?:bearer|basic)[ \t]+|(?:authorization|cookie|token|api[_-]?key|password|secret)["']?[ \t]*[=:])[^\r\n]*""",
+                      r"\1<已隐藏>", text)
     except Exception:
         pass
     return text
 
 
-def _summarize_path(val):
-    """PATH 只保留 Python / Node 相关条目，其余计数。
-
-    完整 PATH 会暴露用户装了哪些软件（VMware、各家 IDE、内部工具……），
-    对排障真正有用的只有 python/node 在哪。
-    """
-    try:
-        items = [x for x in val.split(os.pathsep) if x.strip()]
-        keep = [x for x in items if re.search(r"python|node", x, re.I)]
-        dropped = len(items) - len(keep)
-        s = os.pathsep.join(_scrub_identity(x) for x in keep[:8])
-        if dropped > 0:
-            s = (s + "  " if s else "") + f"<另有 {dropped} 个无关条目已省略>"
-        return s or "(空)"
-    except Exception:
-        return "(无法解析)"
-
-
 def _collect_env_snapshot():
-    """收集一份最小但够用的环境快照。已做身份脱敏，可放心分享。"""
+    """仅收集排查环境需要的信息。分享前仍需人工检查。"""
     import platform
     lines = []
     try:
@@ -296,12 +283,8 @@ def _collect_env_snapshot():
         lines.append(f"工具版本  : {TOOL_VERSION}")
         lines.append(f"系统      : {platform.platform()}")
         lines.append(f"架构      : {platform.machine()} / Python {platform.python_version()}")
-        lines.append(f"解释器    : {_scrub_identity(sys.executable)}")
         lines.append(f"输出编码  : {getattr(sys.stdout, 'encoding', '?')}")
-        lines.append(f"工作目录  : {_scrub_identity(os.getcwd())}")
-        lines.append(f"脚本目录  : {_scrub_identity(SCRIPT_DIR)}")
-        lines.append(f"Node探测  : {NODE_INFO}")
-        lines.append(f"Python路径: {_summarize_path(os.environ.get('PATH', ''))}")
+        lines.append(f"Node探测  : {'可用' if NODE_OK else '不可用' if NODE_PROBED else '未检查'}")
     except Exception as e:
         lines.append(f"(环境快照收集失败: {e})")
     return lines
@@ -312,9 +295,9 @@ def _write_fail_log(msg):
     try:
         body = ["=== Antigravity 一键汉化 · 失败记录 ===", ""]
         body += _collect_env_snapshot()
-        body += ["", "--- 错误信息 ---", _scrub_identity(str(msg)), "",
-                 "（本日志已隐藏用户名与无关路径，可放心发送给作者）", ""]
-        text = "\n".join(body)
+        body += ["", "--- 错误信息 ---", str(msg), "",
+                 "（分享前请再次检查并删除任何敏感内容，只提供排错需要的部分。）", ""]
+        text = _scrub_identity("\n".join(body))
         for d in (SCRIPT_DIR, tempfile.gettempdir()):
             try:
                 p = os.path.join(d, FAIL_LOG_NAME)
@@ -345,7 +328,35 @@ def die(msg, code=1, log=True):
 # ----------------------------------------------------------------------------
 # 并发防护（重复双击/多窗口同时运行时，只有一个实例能执行，其余安全退出）
 # ----------------------------------------------------------------------------
-LOCK_TIMEOUT = 600  # 锁最长持有 10 分钟（防僵死锁）
+LOCK_TIMEOUT = 600  # 只回收超过这个时间且已确认进程退出的锁
+
+
+def _owner_exited(pid):
+    """只有能确认进程不存在时才回收。Windows 上不能用 os.kill(pid, 0)。"""
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", pid):
+        return False
+    number = int(pid)
+    if number == os.getpid() or number > 0x7fffffff:
+        return False
+    if IS_WIN:
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel.OpenProcess(0x1000, False, number)
+        if not handle:
+            return ctypes.get_last_error() == 87  # ERROR_INVALID_PARAMETER
+        kernel.CloseHandle(handle)
+        return False
+    try:
+        os.kill(number, 0)
+    except ProcessLookupError:
+        return True
+    except OSError:
+        pass
+    return False
+
 
 def acquire_lock():
     lock_path = os.path.join(tempfile.gettempdir(), "antigravity_hanhua.lock")
@@ -353,10 +364,12 @@ def acquire_lock():
         age = time.time() - os.path.getmtime(lock_path)
         try:
             with open(lock_path, encoding='utf-8') as f:
-                old_pid = f.read().strip()
+                old_pid = f.read(32).strip()
+                if not old_pid.isdecimal():
+                    old_pid = "?"
         except Exception:
             old_pid = "?"
-        if age > LOCK_TIMEOUT:
+        if age > LOCK_TIMEOUT and _owner_exited(old_pid):
             print(f"[!] 发现超过 {LOCK_TIMEOUT//60} 分钟的残留锁（上次进程可能被强杀），已自动清除")
             try:
                 os.remove(lock_path)
@@ -375,8 +388,7 @@ def acquire_lock():
         die("另一个汉化程序刚刚启动，本次退出（重复双击无副作用，稍后重试即可）。",
             log=False)
     except OSError as e:
-        print(f"[!] 无法创建锁文件（{e}），继续执行但不防并发")
-        return None
+        die("无法创建运行锁。请检查临时目录的剩余空间与写入权限，未继续操作。", log=False)
 
 
 def release_lock(lock_path):
@@ -426,7 +438,7 @@ def _resources_from_given(cand):
     return None
 
 
-def find_resources(override=None):
+def find_resources(override=None, interactive=False):
     """定位 Antigravity 的 resources 目录"""
     if override:
         r = _resources_from_given(override)
@@ -465,9 +477,32 @@ def find_resources(override=None):
                         cands.insert(0, r)
                 except OSError:
                     pass
+    matches = []
     for c in cands:
         if os.path.isfile(os.path.join(c, "app.asar")):
-            return c
+            if IS_MAC and c not in MAC_PATHS:
+                # /Applications/*.app 可能首先匹配另一个 Electron 应用。
+                try:
+                    _app_identity(os.path.join(c, "app.asar"))
+                except ValueError:
+                    continue
+            if not (interactive and IS_WIN):
+                return c
+            if not any(os.path.normcase(os.path.realpath(c)) == os.path.normcase(os.path.realpath(p))
+                       for p in matches):
+                matches.append(c)
+    if IS_WIN and interactive:
+        if len(matches) == 1:
+            return matches[0]
+        print("发现多个安装位置，请选择目标。" if matches else "常用位置没有找到 Antigravity。")
+        for i, directory in enumerate(matches, 1):
+            print(f"  [{i}] {directory}")
+        choice = input("请输入对应序号或粘贴安装目录，直接回车退出：").strip()
+        if not choice:
+            raise SystemExit(EXIT_CANCELLED)
+        if choice.isdecimal() and len(choice) <= 3 and 1 <= int(choice) <= len(matches):
+            return matches[int(choice) - 1]
+        return find_resources(os.path.expandvars(choice.strip('"')))
     if IS_LINUX and os.path.isdir("/proc"):
         # 从正在运行的 antigravity 进程 /proc/<pid>/exe 自动定位
         for entry in os.listdir("/proc"):
@@ -546,11 +581,14 @@ def find_app_bundle(resources_dir):
     if not IS_MAC:
         return None
     # resources = /Applications/Antigravity.app/Contents/Resources
-    d = os.path.abspath(resources_dir)
-    for _ in range(4):
-        d = os.path.dirname(d)
-        if d.endswith(".app"):
-            return d
+    # 不能沿任意路径向上找到一个 .app 就签名，可能误选容纳副本的其他应用。
+    resources = os.path.realpath(resources_dir)
+    contents = os.path.dirname(resources)
+    bundle = os.path.dirname(contents)
+    if (bundle.lower().endswith(".app") and os.path.basename(contents).lower() == "contents"
+            and os.path.basename(resources).lower() == "resources"
+            and os.path.isfile(os.path.join(contents, "Info.plist"))):
+        return bundle
     return None
 
 
@@ -667,7 +705,7 @@ def check_env():
     macOS 的 codesign 仍是硬依赖：不签名 App 直接打不开，没有替代方案。"""
     global NODE_OK, NODE_BIN, NODE_PROBED, NODE_INFO
     node = shutil.which("node")
-    npx = shutil.which("npx")
+    npx = shutil.which("npx") if USE_NPX and not ISOLATED else None
     NODE_PROBED = True
     # 每次探测都先清空上一次的结果。菜单模式下 [1] 可以被反复点，
     # 不清空的话：第一次成功、第二次失败（用户中途卸载或改了 PATH）时，
@@ -678,12 +716,17 @@ def check_env():
         # 关键：which 只说明"PATH 里有个叫 node 的东西"，不等于"它能被启动"。
         # 必须实测一次，否则坏掉的 node 会让后面每个文件都报 WinError 2。
         ver = _probe_node(node)
-        if ver:
+        if ver and _ver_cmp(_parse_ver(ver), (18, 0, 0)) >= 0:
             NODE_OK = True
             NODE_BIN = node
             NODE_INFO = f"{node} → {ver}（语法级校验已启用）"
+        elif ver:
+            NODE_INFO = f"{ver} 低于 18，已改用结构自检"
+            log("Node.js 版本较旧，跳过语法检查，使用内置结构自检。", warn=True)
+            npx = None
         else:
             NODE_INFO = f"{node} → 无法启动，已降级为结构自检"
+            npx = None
             log(f"检测到 node（{node}），但它启动不了，本次按「没有 Node.js」处理", warn=True)
             log("  常见原因：PATH 里是失效的 node.cmd / node.bat 包装脚本、商店版 Node", warn=True)
             log("  卸载后残留的执行别名，或版本管理器留下的失效链接。", warn=True)
@@ -692,8 +735,10 @@ def check_env():
         NODE_INFO = "PATH 里没有 node（已降级为结构自检）"
         log("未检测到 Node.js：跳过 node --check，改用内置结构自检", warn=True)
         log("  （汉化本身不需要 Node.js；装上它可获得更严格的语法校验，可选）", warn=True)
+    if not NODE_OK:
+        npx = None
     if not npx:
-        log("未检测到 npx，本次直接使用内置打包器（不影响汉化结果）", warn=True)
+        log("使用内置打包器（无需联网获取打包工具）", warn=True)
     else:
         probe_npm_cache()
     if IS_MAC:
@@ -914,7 +959,8 @@ def asar_file_integrity(path):
              "blockSize": ASAR_BLOCK_SIZE, "blocks": blocks}, size)
 
 
-def asar_pack_py(src_dir, out_asar, unpack_prefixes=None):
+def asar_pack_py(src_dir, out_asar, unpack_prefixes=None, executable_paths=None,
+                 unpacked_paths_exact=None):
     """纯 Python 打包 asar（官方 @electron/asar 不可用时的回退方案）。
 
     unpack_prefixes：需要外部化到 `<out>.unpacked/` 的路径前缀（'/' 分隔）。
@@ -935,6 +981,8 @@ def asar_pack_py(src_dir, out_asar, unpack_prefixes=None):
             prefixes.append(p)
 
     def should_unpack(rel_slash):
+        if unpacked_paths_exact is not None:
+            return rel_slash in unpacked_paths_exact
         for p in prefixes:
             if rel_slash == p or rel_slash.startswith(p + "/"):
                 return True
@@ -1000,6 +1048,8 @@ def asar_pack_py(src_dir, out_asar, unpack_prefixes=None):
             raise RuntimeError(f"不是普通文件，无法打包：{rel}")
 
         node = parent_node["files"].setdefault(name, {})
+        if executable_paths is not None and rel_slash in executable_paths:
+            node["executable"] = True
         integrity, size = asar_file_integrity(abs_path)
         if size > ASAR_MAX_FILE:
             raise RuntimeError(f"单个文件超过 4.2GB，asar 格式不支持：{rel}")
@@ -1021,7 +1071,7 @@ def asar_pack_py(src_dir, out_asar, unpack_prefixes=None):
                 seen_hash[h] = str(offset)
                 offset += size
                 pending.append((abs_path, rel, False))
-            if not IS_WIN and (os.stat(abs_path).st_mode & 0o100):
+            if executable_paths is None and not IS_WIN and (os.stat(abs_path).st_mode & 0o100):
                 node["executable"] = True
             node["integrity"] = integrity
             packed += 1
@@ -1188,7 +1238,7 @@ def builtin_required(npx):
 def _report_extract_skips(skipped_unpacked, skipped_links):
     """内置解包器跳过项的统一提示（两类跳过原因完全不同，别合并成一条）"""
     if skipped_unpacked:
-        log(f"跳过 {len(skipped_unpacked)} 个官方包自身缺失/异常的条目（与汉化无关，不影响使用）：", warn=True)
+        log(f"发现 {len(skipped_unpacked)} 个缺失或异常的条目，请检查安装是否完整。", warn=True)
         for _s in skipped_unpacked[:5]:
             log(f"    {_s}", warn=True)
     if skipped_links:
@@ -1236,7 +1286,7 @@ def _discard_partial(out_asar):
 
 
 def pack_any(npx, src_dir, out_asar, unpack_pattern, unpack_prefixes,
-             force_builtin=False):
+             force_builtin=False, executable_paths=None, unpacked_paths_exact=None):
     """打包：优先官方工具，失败或环境不可用时用内置打包器（带闭环自校验）。
 
     force_builtin：外部化目录有多处时置 True。官方 `--unpack-dir` 只接受单条
@@ -1264,7 +1314,7 @@ def pack_any(npx, src_dir, out_asar, unpack_pattern, unpack_prefixes,
 
     try:
         packed, unpacked, nbytes, unpacked_paths = asar_pack_py(
-            src_dir, out_asar, unpack_prefixes)
+              src_dir, out_asar, unpack_prefixes, executable_paths, unpacked_paths_exact)
         log(f"内置打包器完成：{packed} 个文件写入包内、{unpacked} 个外部化，"
             f"产物 {nbytes // 1024} KB", ok=True)
         problems = asar_verify_archive(out_asar, src_dir,
@@ -1540,6 +1590,8 @@ def _linux_running_pids(resources_dir=None):
 def kill_processes(auto=False, resources_dir=None, no_kill=False):
     """关闭 Antigravity 相关进程。按可执行文件路径过滤，只杀安装目录下的进程——
     其他软件恰好同名（如 language_server）的进程绝不误杀。"""
+    if ISOLATED:
+        return
     if no_kill:
         log("已启用免关进程模式（--no-kill）：直接进行原子热替换，完成后重启 Antigravity 即可生效", ok=True)
         return
@@ -1612,10 +1664,9 @@ def kill_processes(auto=False, resources_dir=None, no_kill=False):
         return
 
     # Windows：枚举进程的可执行路径，只处理 Antigravity 目录下的
-    marker = (resources_dir or "").replace("/", "\\").lower()
     try:
         out = subprocess.run(
-            ["powershell", "-NoProfile", "-Command",
+            [shutil.which("pwsh") or "powershell", "-NoProfile", "-Command",
              "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Antigravity.exe' "
              "-or $_.Name -eq 'language_server.exe' } | "
              "Select-Object Name,ProcessId,ExecutablePath | ConvertTo-Json -Compress"],
@@ -1625,21 +1676,21 @@ def kill_processes(auto=False, resources_dir=None, no_kill=False):
             procs = [procs]
     except Exception:
         procs = []
-    targets, unknown_generic = [], []
+    targets = []
     for p in procs:
-        path = (p.get("ExecutablePath") or "").replace("/", "\\").lower()
-        name = p.get("Name", "")
-        if marker and path and marker in path:
+        path = p.get("ExecutablePath")
+        if not path or not resources_dir:
+            continue
+        name = (p.get("Name") or "").lower()
+        if name == "antigravity.exe" and _same_install_exe(path, resources_dir):
             targets.append(p)
-        elif name == "Antigravity.exe" and (not path or _same_install_exe(path, resources_dir)):
-            # 路径不可读（权限/占用）时才退回按名字认；路径可读时必须确认是同一份安装，
-            # 否则 `--path` 改拷贝目录会把用户正在用的那份杀掉（v1.18 修）
-            targets.append(p)
-        elif name == "language_server.exe" and not path:
-            # 路径读不到的同名进程：仅在确认本机 Antigravity 在跑时才视为疑似目标
-            unknown_generic.append(p)
-    if unknown_generic and (targets or any(p.get("Name") == "Antigravity.exe" for p in procs)):
-        targets.extend(unknown_generic)
+        elif name == "language_server.exe":
+            try:
+                expected = os.path.join(resources_dir, "bin", "language_server.exe")
+                if os.path.samefile(path, expected):
+                    targets.append(p)
+            except OSError:
+                continue
 
     if not targets:
         return
@@ -2371,8 +2422,8 @@ def mac_post_deploy(resources_dir, auto_yes=False):
         return True
     bundle = find_app_bundle(resources_dir)
     if not bundle:
-        log("未能定位 .app 包，跳过签名步骤（不影响汉化内容）", warn=True)
-        return True
+        log("未能定位 .app 包，无法验证签名。", warn=True)
+        return False
     log(f"macOS 签名处理：{bundle}", ok=True)
     ok, msg = _mac_verify_signature(bundle)
     if ok:
@@ -2886,7 +2937,7 @@ def menu_hook_pairs():
             (upd_click_hooked, upd_click_orig)]
 
 
-def patch_all(extract_dir, engine_code, data, report):
+def patch_all(extract_dir, engine_code, data, report, original_sha=None):
     """对解包目录执行全部注入，返回被修改文件列表"""
     modified = []
 
@@ -2909,7 +2960,12 @@ def patch_all(extract_dir, engine_code, data, report):
     # ---- 1. dist/preload.js：DOM 翻译引擎 + 原生右键菜单 ----
     p = os.path.join(extract_dir, "dist", "preload.js")
     if os.path.isfile(p):
-        wr(p, inject_engine(rd(p), engine_final, data_json))
+        stamp = ""
+        if original_sha is not None:
+            if not re.fullmatch("[0-9a-f]{64}", original_sha):
+                raise ValueError("原版主包校验值无效")
+            stamp = "// AGY_ZH_ORIGINAL_SHA256=" + original_sha + "\n"
+        wr(p, inject_engine(rd(p), stamp + engine_final, data_json))
         report.append(("注入", "dist/preload.js 界面翻译引擎", True))
         # 引擎块之后追加右键菜单钩子；两者在同一文件，钩子里的函数声明会被提升，
         # 所以 exposeInMainWorld 那行在文件更前面也能取到。
@@ -2977,6 +3033,7 @@ def patch_all(extract_dir, engine_code, data, report):
         report.append(("注入", "dist/tray.js 托盘翻译", True))
 
     # ---- 5. 静态锚点替换（对话框/向导文案，来自 zh_data.json，均位于 dist/ 下） ----
+    version = _parse_ver(get_asar_version(extract_dir))
     for rel, patches in data.get("staticPatches", {}).items():
         rel_norm = rel.replace("/", os.sep)
         if not rel_norm.startswith("dist" + os.sep):
@@ -2988,6 +3045,15 @@ def patch_all(extract_dir, engine_code, data, report):
         c = rd(p)
         changed = False
         for patch in patches:
+            since = _parse_ver(patch.get("since", ""))
+            if (version and since and _ver_cmp(version, since) < 0
+                    and patch["find"] not in c and patch["replace"] not in c):
+                report.append(("跳过", f"{rel}（旧版无需该项）", True))
+                continue
+            removed = patch.get("removedWhen")
+            if removed and removed in c and patch["find"] not in c:
+                report.append(("跳过", f"{rel}（新版改用自动升级）", True))
+                continue
             new = apply_anchor_replace(c, patch["find"], patch["replace"],
                                        f"{rel}: {patch['find'][:30]}", report,
                                        patch.get("alt"))
@@ -3031,14 +3097,17 @@ def asar_is_localized(asar_path):
     try:
         with open(asar_path, "rb") as f:
             chunk_size = 8 * 1024 * 1024
+            tail = b""
             while True:
                 chunk = f.read(chunk_size)
                 if not chunk:
                     return False
+                chunk = tail + chunk
+                tail = chunk[-(len(MARKER_CHECK)-1):]
                 if MARKER_CHECK in chunk:
                     return True
-    except OSError:
-        return False
+    except OSError as exc:
+        raise OSError("无法读取程序包的汉化标记，请检查文件和权限") from exc
 
 
 def read_asar_header(asar_path):
@@ -3051,8 +3120,8 @@ def read_asar_header(asar_path):
         return json.loads(f.read(hs).decode("utf-8"))
 
 
-def get_unpacked_set(asar_path):
-    """返回 asar 中标记为 unpacked 的全部文件路径集合"""
+def _asar_paths_with_flag(asar_path, flag):
+    """读取原始文件标记。不能通过临时目录所在系统的权限推断原包标记。"""
     header = read_asar_header(asar_path)
     out = set()
 
@@ -3061,11 +3130,15 @@ def get_unpacked_set(asar_path):
             p = f"{prefix}/{name}" if prefix else name
             if "files" in info:
                 walk(info, p)
-            elif info.get("unpacked"):
+            elif info.get(flag):
                 out.add(p)
 
     walk(header, "")
     return out
+
+
+def get_unpacked_set(asar_path):
+    return _asar_paths_with_flag(asar_path, "unpacked")
 
 
 def derive_unpack_pattern(asar_path):
@@ -3091,7 +3164,7 @@ def _linux_replace_with_admin(src, dst):
 
     权限位沿用目标文件原有的 mode（目标不存在时才用 0644）——不能硬编码 644，
     否则会把用户自定义的权限（比如为了共享刻意设的 664）悄悄改掉。"""
-    if not IS_LINUX or not os.path.isfile(src):
+    if ISOLATED or not IS_LINUX or not os.path.isfile(src):
         return False
     try:
         mode = "%o" % (os.stat(dst).st_mode & 0o7777)
@@ -3112,8 +3185,148 @@ def _linux_replace_with_admin(src, dst):
     return False
 
 
-def ensure_backup(asar_path):
-    """当前 asar 为官方英文时（重新）生成备份；已汉化时不动备份。
+def _app_identity(path, manifest=None):
+    """在备份、关闭进程和还原前读取包内 package.json，不运行目标程序。"""
+    import struct
+    try:
+        with open(path, "rb") as f:
+            magic, size, payload, length = struct.unpack("<4I", f.read(16))
+            if magic != 4 or size != payload + 4 or length > min(payload - 4, 64 << 20):
+                raise ValueError
+            header = json.loads(f.read(length))
+            total = os.fstat(f.fileno()).st_size
+            stack = [("", header)]
+            while stack:
+                prefix, folder = stack.pop()
+                for name, entry in folder["files"].items():
+                    if name in ("", ".", "..") or any(c in name for c in "/\\\x00") or (IS_WIN and ":" in name):
+                        raise ValueError
+                    rel = prefix + name
+                    if "files" in entry:
+                        stack.append((rel + "/", entry))
+                        continue
+                    if manifest is not None:
+                        integrity = entry.get("integrity") or {}
+                        digest = integrity["hash"].lower() if integrity.get("algorithm") == "SHA256" else None
+                        if "link" in entry or int(entry["size"]) < 0 or (digest is not None and
+                                not re.fullmatch("[0-9a-f]{64}", digest)):
+                            raise ValueError
+                        manifest[rel] = (int(entry["size"]), digest, bool(entry.get("unpacked")))
+                    if "offset" in entry:
+                        offset, size = int(entry["offset"]), int(entry["size"])
+                        if min(offset, size) < 0 or 12 + payload + offset + size > total:
+                            raise ValueError
+                        check = entry.get("integrity") or {}
+                        if check.get("algorithm") == "SHA256":
+                            f.seek(12 + payload + offset)
+                            h = hashlib.sha256()
+                            while size:
+                                part = f.read(min(size, 1 << 20))
+                                if not part:
+                                    raise ValueError
+                                h.update(part)
+                                size -= len(part)
+                            if h.hexdigest() != check["hash"].lower():
+                                raise ValueError
+                    elif not (entry.get("unpacked") or "link" in entry):
+                        raise ValueError
+            pkg = header["files"]["package.json"]
+            if not 0 < pkg["size"] <= 4 << 20:
+                raise ValueError
+            f.seek(12 + payload + int(pkg["offset"]))
+            info = json.loads(f.read(pkg["size"]))
+            if str(info.get("name") or info.get("productName")).strip().lower() != "antigravity":
+                raise ValueError
+            version = info["version"]
+            if not isinstance(version, str) or not version:
+                raise ValueError
+            return version
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, struct.error):
+        raise ValueError("无法确认这是完整的 Antigravity 程序包，请检查目标或备份。") from None
+
+
+def _backup_bound(asar, backup_sha):
+    """检查本工具在 preload 注入块里记录的原版校验值。旧版无记录时返回 False。"""
+    import mmap
+    import struct
+    key = b"\n// AGY_ZH_ORIGINAL_SHA256="
+    with open(asar, "rb") as f:
+        _, _, payload, length = struct.unpack("<4I", f.read(16))
+        if length > min(payload - 4, 64 << 20):
+            raise ValueError("主包目录异常")
+        files = json.loads(f.read(length))["files"]
+        preload = files.get("dist", {}).get("files", {}).get("preload.js")
+        if not preload or "offset" not in preload:
+            return False
+        start = 12 + payload + int(preload["offset"])
+        end = start + int(preload["size"])
+        with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            anchor = data.find(ENGINE_START.encode("utf-8"), start, end)
+            if anchor < 0:
+                return False
+            pos = data.find(key, anchor, min(end, anchor + 512))
+            if pos < 0:
+                return False
+            pos += len(key)
+            if data[pos:pos+65] != backup_sha.encode("ascii") + b"\n":
+                raise ValueError("原版备份与汉化时记录的 SHA-256 不符，请恢复对应原版。")
+    return True
+
+
+def _verify_resources(asar, version, current, original=None):
+    """兼容旧工具重打包丢失的权限标记，但不接受错构建或损坏的外置文件。"""
+    reference = original if original is not None else current
+    legacy = _ver_cmp(_parse_ver(version) or (), (2, 40)) < 0
+    if original is not None:
+        for name in current.keys() | original.keys():
+            if name not in current or name not in original:
+                # 2.28 等旧包曾声明不存在的外部说明文档，旧工具重打包时会省略。
+                if (legacy and name not in current and original[name][2]
+                        and name.lower().endswith(".md")):
+                    continue
+                raise ValueError("主包与备份的文件清单不一致，请核对安装来源。")
+            if name == "package.json" or name.startswith("node_modules/"):
+                size, digest, _ = current[name]
+                old_size, old_digest, _ = original[name]
+                if size != old_size or (digest and old_digest and digest != old_digest):
+                    raise ValueError("主包与备份的应用信息或依赖文件不同，请恢复同一构建的原版。")
+    for name, (size, digest, external) in reference.items():
+        if not external:
+            continue
+        path = os.path.join(os.fspath(asar) + ".unpacked", *name.split("/"))
+        if legacy and name.lower().endswith(".md") and not os.path.exists(path):
+            continue
+        try:
+            if (not os.path.isfile(path) or os.path.getsize(path) != size
+                    or (digest and _sha256_file(path) != digest)):
+                raise ValueError("安装外置文件缺失或校验不符，请先修复原版安装。")
+        except OSError:
+            raise ValueError("无法读取安装外置文件，请检查权限和更新状态。") from None
+
+
+def _mac_copy_with_admin(src, dst):
+    """管理员替换函数会移动源文件，备份和还原只能向它提供独立副本。"""
+    if not IS_MAC or ISOLATED:
+        return False
+    with tempfile.TemporaryDirectory(prefix="agy_copy_") as d:
+        tmp = os.path.join(d, "copy")
+        shutil.copy2(src, tmp)
+        return _mac_replace_with_admin(tmp, dst) and _sha256_file(src) == _sha256_file(dst)
+
+
+def _mac_preflight(resources):
+    if IS_MAC and (not find_app_bundle(resources) or not _codesign_available()
+                   or not shutil.which("xattr")):
+        die("需要完整的 .app 安装目录和 codesign、xattr 工具。未修改安装文件。", log=False)
+
+
+def _check_unchanged(path, expected):
+    if not os.path.isfile(path) or _sha256_file(path) != expected:
+        die("操作期间文件发生变化，已停止。请等应用更新结束后重新检查状态。", log=False)
+
+
+def ensure_backup(asar_path, expected=None):
+    """当前 asar 未检测到汉化标记时（重新）生成备份；已汉化时不动备份。
     这样官方更新后再次汉化，备份会自动刷新为新版英文，还原永不降级。"""
     bak = asar_path + ".bak"
     if asar_is_localized(asar_path):
@@ -3121,16 +3334,27 @@ def ensure_backup(asar_path):
             return bak, False
         return None, False  # 已汉化但无备份（异常态，调用方负责警告）
     # 当前是官方英文 → 刷新备份
-    tmp = bak + ".tmp"
+    expected = expected or _sha256_file(asar_path)
+    tmp = None
     try:
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(bak), prefix="agy_backup_", delete=False) as f:
+            tmp = f.name
         shutil.copy2(asar_path, tmp)
+        _check_unchanged(tmp, expected)
+        _check_unchanged(asar_path, expected)
         os.replace(tmp, bak)
     except PermissionError:
+        _check_unchanged(asar_path, expected)
+        if IS_MAC and _mac_copy_with_admin(asar_path, bak):
+            return bak, True
         if IS_LINUX:
             log("目标目录需要 root 权限写入备份，正在请求 sudo/pkexec 授权...", warn=True)
             if _linux_replace_with_admin(asar_path, bak):
                 return bak, True
         raise
+    finally:
+        if tmp:
+            _discard(tmp)
     return bak, True
 
 
@@ -3343,16 +3567,56 @@ def _ls_make_backup(ls_path, bak, work_dir):
             pass
 
 
-def _ls_rollback(ls_path, bak):
+def _ls_rollback(ls_path, bak, expected):
     """把官方备份写回目标位置。签名失败 / 被 Ctrl+C 打断时的最后一道保险。
     返回 True 表示回滚成功。"""
+    tmp = None
     try:
-        shutil.copy2(bak, ls_path)
+        if _sha256_file(bak) != expected or not ls_is_localized(ls_path):
+            return False
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(ls_path), delete=False) as f:
+            tmp = f.name
+        shutil.copy2(bak, tmp)
+        if _sha256_file(tmp) != expected:
+            return False
+        os.replace(tmp, ls_path)
+        tmp = None
         return True
     except OSError:
-        if IS_MAC:
-            return _mac_replace_with_admin(bak, ls_path)
+        try:
+            return (IS_MAC and _sha256_file(bak) == expected and ls_is_localized(ls_path)
+                    and _mac_copy_with_admin(bak, ls_path))
+        except OSError:
+            return False
+    finally:
+        if tmp:
+            _discard(tmp)
+
+
+def _windows_certificate(path):
+    """仅允许确认没有证书表的 Windows PE 文件。未知格式同样跳过。"""
+    if not IS_WIN:
         return False
+    import struct
+    try:
+        with open(path, "rb") as f:
+            if f.read(2) != b"MZ":
+                return True
+            f.seek(60)
+            start = struct.unpack("<I", f.read(4))[0]
+            f.seek(start)
+            if f.read(4) != b"PE\0\0":
+                return True
+            f.seek(start + 20)
+            size = struct.unpack("<H", f.read(2))[0]
+            f.seek(start + 24)
+            header = f.read(size)
+            offset = {0x10b: 96, 0x20b: 112}[struct.unpack_from("<H", header)[0]]
+            if struct.unpack_from("<I", header, offset - 4)[0] < 5:
+                return True
+            return any(struct.unpack_from("<II", header, offset + 32))
+    except (KeyError, OSError, struct.error):
+        return True
 
 
 def patch_language_server(resources_dir, work_dir, report):
@@ -3389,6 +3653,12 @@ def patch_language_server(resources_dir, work_dir, report):
                 return
         return
 
+    if _windows_certificate(ls_path):
+        if ls_is_localized(ls_path):
+            report.append(("跳过", "标题程序已有旧补丁，数字签名可能失效。请用菜单 2 还原后再汉化，无法还原时请重装官方版。", False))
+            return
+        report.append(("跳过", "language_server 带有数字证书或格式未确认，保留原文件，不改标题生成语言", True))
+        return
     try:
         with open(ls_path, "rb") as f:
             raw = f.read()
@@ -3406,6 +3676,9 @@ def patch_language_server(resources_dir, work_dir, report):
     already = [h for h in hits if h[1] == "patched"]
     missing = [h[0] for h in hits if h[1] == "missing"]
 
+    if todo and already:
+        report.append(("跳过", "language_server 仅部分打过补丁，先还原再重试，保留原备份", False))
+        return
     if not todo:
         if already:
             # 已经是中文版了。但用户可能手动删过 .bak——那样就还原不回去，必须说清楚，
@@ -3425,6 +3698,9 @@ def patch_language_server(resources_dir, work_dir, report):
     # 算两笔账：备份要占一整份，随后写临时文件还要再来一份（跨卷时会先在 bin 目录
     # 落一个 local_tmp）。只按一份算的话，空间刚好卡线时会先白扔 197 MB 备份再失败。
     bak = ls_path + LS_BAK_SUFFIX
+    if any(raw.count(o) != 1 for _, o, _ in todo):
+        report.append(("跳过", "标题程序存在重复的替换位置，未修改。", False))
+        return
     raw_sha = hashlib.sha256(raw).hexdigest()
     need_backup = not _ls_backup_usable(bak, raw_sha)
     need_bytes = len(raw) * (2 if need_backup else 1) + 32 * 1024 * 1024
@@ -3437,11 +3713,17 @@ def patch_language_server(resources_dir, work_dir, report):
                        f"language_server 标题提示词（磁盘剩余 {free // 1048576} MB，"
                        f"不足本次所需的约 {need_bytes // 1048576} MB，标题保持英文）", False))
         return
+    if _sha256_file(ls_path) != raw_sha:
+        report.append(("跳过", "标题程序在备份前已更新，未修改。", False))
+        return
     if need_backup and not _ls_make_backup(ls_path, bak, work_dir):
         report.append(("跳过",
                        "language_server 标题提示词（原版备份创建失败，"
                        "为保留还原能力已跳过，标题保持英文）", False))
         return
+
+    def still_original():
+        return _sha256_file(ls_path) == raw_sha and _sha256_file(bak) == raw_sha
 
     orig_len = len(raw)
     new_raw = raw
@@ -3479,6 +3761,9 @@ def patch_language_server(resources_dir, work_dir, report):
         except OSError:
             pass
         for attempt in range(6):
+            if not still_original():
+                last_err = "标题程序或备份已经变化，停止写入"
+                break
             try:
                 os.replace(temp_ls, ls_path)
                 deployed = True
@@ -3497,6 +3782,10 @@ def patch_language_server(resources_dir, work_dir, report):
                             os.chmod(local_tmp, st_mode)
                         except OSError:
                             pass
+                        if not still_original():
+                            _discard(local_tmp)
+                            last_err = "跨卷复制时标题程序或备份发生变化"
+                            break
                         os.replace(local_tmp, ls_path)
                         deployed = True
                         break
@@ -3510,6 +3799,9 @@ def patch_language_server(resources_dir, work_dir, report):
 
                 # 权限不足或跨卷都提权兜底：Linux 走 sudo/pkexec，macOS 走 osascript 授权
                 if isinstance(e, PermissionError) or crossed_volume:
+                    if not still_original():
+                        last_err = "标题程序或备份已经变化，取消授权替换"
+                        break
                     if IS_LINUX and _linux_replace_with_admin(temp_ls, ls_path):
                         deployed = True
                         break
@@ -3544,12 +3836,12 @@ def patch_language_server(resources_dir, work_dir, report):
             # macOS 内核对签名不符的 Mach-O 直接拒绝执行，语言服务器就再也起不来。
             # 先无条件回滚，再把中断原样抛出去，绝不留下这个中间态。
             log("签名被中断，正在回滚 language_server 以免其无法执行…", warn=True)
-            if not _ls_rollback(ls_path, bak):
+            if not _ls_rollback(ls_path, bak, raw_sha):
                 log("回滚失败。请用菜单 2 重新还原，或重装 Antigravity 恢复语言服务器。", warn=True)
             raise
         if not ok_sign:
             log(f"language_server 重签失败（{sign_err}），正在回滚以免拖垮语言服务器…", warn=True)
-            rollback_ok = _ls_rollback(ls_path, bak)
+            rollback_ok = _ls_rollback(ls_path, bak, raw_sha)
             deployed = False
             last_err = ("重签失败，" + ("已回滚到官方原版" if rollback_ok
                                       else "回滚也失败，请重装 Antigravity"))
@@ -3561,7 +3853,7 @@ def patch_language_server(resources_dir, work_dir, report):
         try:
             with open(ls_path, "rb") as f:
                 check = f.read()
-            if len(check) != orig_len:
+            if not IS_MAC and len(check) != orig_len:
                 deployed = False
                 last_err = f"落盘后文件大小异常（{len(check)} != {orig_len}）"
             elif not all(rep in check for _, rep in applied):
@@ -3584,11 +3876,62 @@ def patch_language_server(resources_dir, work_dir, report):
                        f"language_server 标题提示词（写入失败：{last_err}；标题保持英文）", False))
 
 
+def _ls_original_matches(current, backup, signed_region=False):
+    """优先核对全部非补丁字节。Mac 重签后允许单独核对包含提示词的连续区间。"""
+    import mmap
+    if signed_region and not (IS_MAC and _mac_is_macho(current) and _mac_is_macho(backup)):
+        return False
+    try:
+        with open(current, "rb") as src, open(backup, "rb") as bak:
+            if not signed_region and os.fstat(src.fileno()).st_size != os.fstat(bak.fileno()).st_size:
+                return False
+            with mmap.mmap(src.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                edits = []
+                for _, orig, rep in LS_TITLE_PATCHES:
+                    pos = data.find(rep)
+                    if pos >= 0:
+                        if len(orig) != len(rep) or data.find(rep, pos + 1) >= 0:
+                            return False
+                        edits.append((pos, orig))
+                if not edits:
+                    return False
+                edits.sort()
+                start, limit = 0, len(data)
+                if signed_region:
+                    # 旧 Mac 包可能因重签而改变头尾或长度。要求补丁位置及周围字节匹配。
+                    start = edits[0][0] - 4096
+                    limit = edits[-1][0] + len(edits[-1][1]) + 4096
+                    if start < 0 or limit > len(data):
+                        return False
+                    bak.seek(start)
+                for end, expected in edits + [(limit, b"")]:
+                    if start > end:
+                        return False
+                    while start < end:
+                        stop = min(start + (1 << 20), end)
+                        if data[start:stop] != bak.read(stop - start):
+                            return False
+                        start = stop
+                    if bak.read(len(expected)) != expected:
+                        return False
+                    start += len(expected)
+                return True
+    except (OSError, ValueError, OverflowError):
+        return False
+
+
 def restore_language_server(resources_dir):
     """把 language_server 还原成官方原版。返回 True 表示确实做了还原。
     备份缺失或被污染时拒绝执行——宁可留着汉化版，也不能塞一个来路不明的二进制。"""
     ls_path = find_language_server(resources_dir)
-    if not ls_path or not ls_is_localized(ls_path):
+    if not ls_path:
+        return False
+    try:
+        localized, source_sha = _ls_scan(ls_path)
+    except OSError:
+        log("无法读取标题程序，未还原。", warn=True)
+        return False
+    if not localized:
         return False
     bak = ls_path + LS_BAK_SUFFIX
     if not os.path.isfile(bak):
@@ -3608,11 +3951,19 @@ def restore_language_server(resources_dir):
     tmp = os.path.join(tmp_dir, f"language_server.agyzh.restore.{os.getpid()}.tmp")
     try:
         shutil.copy2(bak, tmp)
+        if not (_ls_original_matches(ls_path, tmp) or
+                (IS_MAC and _ls_original_matches(ls_path, tmp, signed_region=True))):
+            log("标题程序与备份不匹配，未覆盖。请用官方安装程序恢复。", warn=True)
+            return False
         try:
             os.chmod(tmp, st_mode)
         except OSError:
             pass
+        backup_sha = _sha256_file(tmp)
         for attempt in range(6):
+            if _sha256_file(ls_path) != source_sha or _sha256_file(bak) != backup_sha:
+                log("还原期间标题程序或备份已变化，未覆盖。", warn=True)
+                return False
             try:
                 os.replace(tmp, ls_path)
                 log("已恢复 language_server 官方原版", ok=True)
@@ -3621,6 +3972,9 @@ def restore_language_server(resources_dir):
                 import errno as _errno
                 crossed_volume = getattr(e, "errno", None) == _errno.EXDEV
                 if isinstance(e, PermissionError) or crossed_volume:
+                    if _sha256_file(ls_path) != source_sha or _sha256_file(bak) != backup_sha:
+                        log("标题程序或备份已变化，未授权替换。", warn=True)
+                        return False
                     if IS_LINUX and _linux_replace_with_admin(tmp, ls_path):
                         log("已通过提权恢复 language_server 官方原版", ok=True)
                         return True
@@ -3669,7 +4023,10 @@ def _report_failures(report):
     if not fails:
         return
     ls_fails = [r for r in fails if r[1].startswith("language_server")]
-    anchors = [r for r in fails if r not in ls_fails]
+    plugin_fails = [r for r in fails if r[1].startswith("插件")]
+    if plugin_fails:
+        print(f"[!] {len(plugin_fails)} 个插件文件未能处理，请查看上方明细。")
+    anchors = [r for r in fails if r not in ls_fails and r not in plugin_fails]
     win_only = [r for r in anchors
                 if any(k in r[1] for k in ("WSL", "Windows", "windows filesystem"))]
     real = [r for r in anchors if r not in win_only]
@@ -3683,7 +4040,7 @@ def _report_failures(report):
     if ls_fails:
         print(f"\n[·] 对话标题中文化未启用（{len(ls_fails)} 项），"
               "界面汉化不受影响，标题会保持英文；原因见上方对应条目。")
-    if not real and not ls_fails and not ((IS_MAC or IS_LINUX) and win_only):
+    if not real and not ls_fails and not plugin_fails and not ((IS_MAC or IS_LINUX) and win_only):
         print("\n[!] 有锚点未命中，请查看上方明细")
 
 
@@ -3743,6 +4100,8 @@ def _plugin_atomic_backup(src, bak):
 
 def plugin_asset_roots():
     """返回存在的插件资源根目录（去重、绝对路径）"""
+    if ISOLATED or SKIP_PLUGINS:
+        return []
     cands = []
     home = os.path.expanduser("~")
     if home and home != "~":
@@ -3763,121 +4122,191 @@ def plugin_asset_roots():
     return out
 
 
-def patch_plugin_ui(data, report, roots=None):
-    """把内置插件 sidecar 的界面文案改成中文（幂等，失败不影响主流程）"""
-    patches = (data or {}).get("pluginPatches") or {}
-    if not patches:
-        return 0
-    roots = roots if roots is not None else plugin_asset_roots()
-    if not roots:
-        report.append(("跳过", "插件界面文案（未找到 ~/.gemini/antigravity/builtin/plugins）", True))
-        return 0
-
-    changed_files, total_hits, failed = 0, 0, 0
+def _plugin_files(roots, patches):
     for root in roots:
+        root = os.path.realpath(root)
         for rel, rows in patches.items():
-            path = os.path.join(root, rel.replace("/", os.sep))
-            if not os.path.isfile(path):
+            parts = rel.split("/")
+            if any(not x or x in (".", "..") or "\\" in x or ":" in x for x in parts):
                 continue
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    raw = f.read()
-            except OSError:
-                continue
-            out, hits = raw, 0
-            for row in rows:
-                find, repl, kind = row.get("f"), row.get("r"), row.get("t")
-                if not find or repl is None:
-                    continue
-                if kind == "js":
-                    if find in out:
-                        hits += out.count(find)
-                        out = out.replace(find, repl)
-                else:  # html：匹配 >文案<，容忍标签间的缩进与换行
-                    pat = re.compile(r"(?<=>)" + re.escape(find) + r"(?=\s*<)")
-                    out, n = pat.subn(repl, out)
-                    hits += n
-            if out == raw:
-                continue
+            path = os.path.join(root, *parts)
             bak = path + PLUGIN_UI_SUFFIX
-            if not os.path.exists(bak):
-                if not _plugin_atomic_backup(path, bak):
-                    failed += 1
-                    report.append(("跳过", f"插件界面文案（备份失败：{os.path.basename(path)}）", False))
-                    continue
-            if not _plugin_atomic_write_text(path, out):
-                failed += 1
-                report.append(("跳过", f"插件界面文案（写入失败：{os.path.basename(path)}）", False))
+            meta = bak + ".json"
+            if any(os.path.islink(p) or os.path.realpath(p) != p
+                   for p in (path, bak, meta, path + PLUGIN_UI_TMP, bak + PLUGIN_UI_TMP,
+                             meta + PLUGIN_UI_TMP)):
                 continue
-            changed_files += 1
-            total_hits += hits
+            if os.path.isfile(path):
+                yield path, bak, meta, rows
 
-    if changed_files:
-        report.append(("替换", f"插件界面文案：{changed_files} 个文件 / {total_hits} 处", True))
-    elif failed == 0:
-        report.append(("替换", "插件界面文案（已是中文，或对应插件未安装）", True))
-    return changed_files
+
+def _plugin_render(raw, rows):
+    out, hits = raw, 0
+    for row in rows:
+        find, repl = row.get("f"), row.get("r")
+        if not find or repl is None:
+            continue
+        if row.get("t") == "js":
+            hits += out.count(find)
+            out = out.replace(find, repl)
+        else:
+            out, n = re.subn(r"(?<=>)" + re.escape(find) + r"(?=\s*<)", lambda _: repl, out)
+            hits += n
+    return out, hits
+
+
+def _plugin_pair(path, bak, meta, rows):
+    """仅确认本工具能证明归属的文件。新版按两端哈希，旧版用备份重放翻译。"""
+    with open(path, "rb") as f:
+        raw = f.read()
+    cur = hashlib.sha256(raw).hexdigest()
+    if not os.path.isfile(bak):
+        return ("conflict" if os.path.exists(meta) else "new"), raw, cur
+    with open(bak, "rb") as f:
+        original = f.read()
+    sha = hashlib.sha256(original).hexdigest()
+    if raw == original:
+        return "clean", raw, cur
+    if os.path.exists(meta):
+        with open(meta, encoding="utf-8") as f:
+            state = json.load(f)
+        if not isinstance(state, dict) or state.get("original") != sha:
+            return "conflict", raw, cur
+        if state.get("translated") == cur:
+            return "ours", original, cur
+    else:
+        # 旧版按文本模式读入，CRLF 会变成 LF。
+        text = original.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        replay, hits = _plugin_render(text, rows)
+        if hits and replay.encode("utf-8") == raw:
+            return "ours", original, cur
+    return "changed", raw, cur
+
+
+def _plugin_patches():
+    return json.loads(load_asset_text("zh_data.json", DATA_PATH) or "{}").get("pluginPatches", {})
+
+
+def patch_plugin_ui(data, report, roots=None):
+    patches = data.get("pluginPatches") or {}
+    roots = plugin_asset_roots() if roots is None else roots
+    if not roots:
+        report.append(("跳过", "插件界面文案（未发现插件目录或已隔离）", True))
+        return 0
+    total = files = failures = 0
+    for path, bak, meta, rows in _plugin_files(roots, patches):
+        try:
+            state, src, cur = _plugin_pair(path, bak, meta, rows)
+            raw = src.decode("utf-8")
+            if state == "conflict":
+                raise ValueError("备份与记录不一致，已保留现场")
+            if state in ("changed", "new") and any(
+                    r.get("r") and re.search(r"[\u4e00-\u9fff]", r["r"]) and r["r"] in raw for r in rows):
+                raise ValueError("存在未知来源的译文，已保留现状及备份")
+            out, hits = _plugin_render(raw, rows)
+            new_sha = hashlib.sha256(out.encode("utf-8")).hexdigest()
+            if not hits or out == raw or new_sha == cur:
+                continue
+            if NODE_OK and path.endswith((".js", ".mjs")):
+                mode = "module" if path.endswith(".mjs") else "commonjs"
+                result = subprocess.run([NODE_BIN, "--check", "--input-type=" + mode],
+                                        input=out.encode("utf-8"), capture_output=True, timeout=30)
+                if result.returncode:
+                    raise ValueError("脚本语法检查失败")
+            if _sha256_file(path) != cur:
+                raise ValueError("插件正在更新")
+            if state == "changed":
+                # 保留上一版备份，不把它写回新版插件。先归档再刷新。
+                saved = bak + "." + _sha256_file(bak)
+                if not os.path.exists(saved):
+                    with open(bak, "rb") as f, open(saved, "xb") as dst:
+                        shutil.copyfileobj(f, dst)
+                if os.path.islink(saved) or _sha256_file(saved) != _sha256_file(bak):
+                    raise ValueError("旧备份归档校验失败")
+            if state in ("new", "changed") and not _plugin_atomic_backup(path, bak):
+                raise OSError("无法备份插件")
+            original = hashlib.sha256(src).hexdigest()
+            if _sha256_file(bak) != original or _sha256_file(path) != cur:
+                raise ValueError("备份或原件已变化")
+            record = json.dumps({"original": original, "translated": new_sha})
+            previous = None
+            if os.path.isfile(meta):
+                with open(meta, encoding="utf-8") as fd:
+                    previous = fd.read()
+            if not _plugin_atomic_write_text(meta, record):
+                raise OSError("无法保存校验记录")
+            if _sha256_file(path) != cur or not _plugin_atomic_write_text(path, out):
+                if state == "ours":
+                    if previous is None:
+                        os.remove(meta)
+                    else:
+                        _plugin_atomic_write_text(meta, previous)
+                raise OSError("原件发生变化或写入失败")
+            files += 1
+            total += hits
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            failures += 1
+            report.append(("跳过", f"插件界面 {os.path.basename(path)}：{_scrub_identity(str(exc))}", False))
+    if files or not failures:
+        report.append(("替换" if files else "跳过",
+                       f"插件界面文案：本次修改 {files} 个文件 / {total} 处", True))
+    return files
 
 
 def restore_plugin_ui(report, roots=None):
-    """从 .agyzhbak 还原插件界面文件（原子替换，备份随移动消失）"""
-    roots = roots if roots is not None else plugin_asset_roots()
+    roots = plugin_asset_roots() if roots is None else roots
+    if not roots:
+        return 0
     restored = 0
-    for root in roots:
-        for dp, _, fs in os.walk(root):
-            for f in fs:
-                # 清掉上次异常中断留下的临时文件
-                if f.endswith(PLUGIN_UI_TMP):
-                    try:
-                        os.remove(os.path.join(dp, f))
-                    except OSError:
-                        pass
-                    continue
-                if not f.endswith(PLUGIN_UI_SUFFIX):
-                    continue
-                bak = os.path.join(dp, f)
-                orig = bak[: -len(PLUGIN_UI_SUFFIX)]
-                ok = False
-                for attempt in range(3):
-                    try:
-                        os.replace(bak, orig)   # 原子：成功即备份消失
-                        ok = True
-                        break
-                    except OSError:
-                        if IS_WIN:
-                            time.sleep(0.3)     # Windows 上可能被杀毒/索引短暂占用
-                            continue
-                        break
-                if ok:
-                    restored += 1
+    for path, bak, meta, rows in _plugin_files(roots, _plugin_patches()):
+        if not os.path.isfile(bak):
+            continue
+        try:
+            state, src, cur = _plugin_pair(path, bak, meta, rows)
+            if state == "clean":
+                continue
+            if (state != "ours" or _sha256_file(path) != cur
+                    or _sha256_file(bak) != hashlib.sha256(src).hexdigest()):
+                raise ValueError("文件已更新、被编辑或备份不匹配，未覆盖")
+            for attempt in range(3):
+                try:
+                    if _sha256_file(path) != cur or _sha256_file(bak) != hashlib.sha256(src).hexdigest():
+                        raise ValueError("文件或备份已变化")
+                    os.replace(bak, path)
+                    break
+                except OSError:
+                    if not IS_WIN or attempt == 2:
+                        raise
+                    time.sleep(0.3)
+            restored += 1
+            if os.path.isfile(meta):
+                os.remove(meta)
+        except (OSError, ValueError) as exc:
+            msg = f"插件 {os.path.basename(path)}：{_scrub_identity(str(exc))}"
+            log(msg, warn=True)
+            report.append(("跳过", msg, False))
     if restored:
         report.append(("还原", f"插件界面文案：{restored} 个文件", True))
     return restored
 
 
-def plugin_ui_state():
-    """返回「当前已汉化」的插件界面文件数（当前内容含中文才算已汉化）。
+def plugin_ui_state(conflicts=None):
+    roots = plugin_asset_roots()
+    if not roots:
+        return 0
+    count = 0
+    for path, bak, meta, rows in _plugin_files(roots, _plugin_patches()):
+        try:
+            state = _plugin_pair(path, bak, meta, rows)[0]
+            if state == "ours":
+                count += 1
+            elif state in ("changed", "conflict") and conflicts is not None:
+                conflicts.append(os.path.basename(path))
+        except (ValueError, OSError):
+            if conflicts is not None:
+                conflicts.append(os.path.basename(path))
+    return count
 
-    为什么不能只数 .agyzhbak 备份数：官方更新插件会覆盖汉化文件（文案变回英文），
-    但备份还在。只数备份会在「官方更新后」误报「已汉化」——用户看状态以为插件是中文，
-    实际面板全是英文。这里按当前文件是否含中文来判，与真实界面一致。
-    """
-    n = 0
-    for root in plugin_asset_roots():
-        for dp, _, fs in os.walk(root):
-            for f in fs:
-                if not f.endswith(PLUGIN_UI_SUFFIX):
-                    continue
-                orig = os.path.join(dp, f[: -len(PLUGIN_UI_SUFFIX)])
-                if not os.path.isfile(orig):
-                    continue
-                try:
-                    with open(orig, encoding="utf-8", errors="replace") as of:
-                        if re.search(r"[\u4e00-\u9fff]", of.read()):
-                            n += 1
-                except OSError:
-                    pass
-    return n
 
 
 def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
@@ -3901,19 +4330,41 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     log(f"词典装载：主词典 {len(data.get('exact', {}))} 条 / 正则 {len(data.get('regex', []))} 条 "
         f"/ 菜单 {len(data.get('menuMap', {}))} 条", ok=True)
 
+    _mac_preflight(resources)
+    source_sha = _sha256_file(asar)
+    try:
+        manifest, original = {}, None
+        version = _app_identity(asar, manifest)
+        existing = asar + ".bak"
+        if asar_is_localized(asar) and os.path.isfile(existing):
+            original = {}
+            existing_sha = _sha256_file(existing)
+            if asar_is_localized(existing) or _app_identity(existing, original) != version:
+                die("现有备份与当前汉化包不匹配，未继续修改。请先恢复同版本官方文件。", log=False)
+            if not _backup_bound(asar, existing_sha):
+                log("旧版未记录原版校验值，将按版本、清单和可核对的文件检查备份。", warn=True)
+        _verify_resources(asar, version, manifest, original)
+    except ValueError as exc:
+        die(str(exc), log=False)
+    _check_unchanged(asar, source_sha)
+    if _asar_paths_with_flag(asar, "link"):
+        die("此版本主包包含暂不支持的链接，已停止以免重打包丢失文件。", log=False)
     # 1. 备份（防降级策略）
-    bak, refreshed = ensure_backup(asar)
+    bak, refreshed = ensure_backup(asar, source_sha)
+    if refreshed and _sha256_file(bak) != source_sha:
+        die("原版备份与读取到的安装包不一致，可能正在更新。请稍后重试。", log=False)
     if bak:
+        backup_sha = _sha256_file(bak)
+        if not refreshed and (original is None or backup_sha != existing_sha):
+            die("原版备份在检查期间发生变化，已停止。", log=False)
         log(f"官方原版备份：{bak}" + ("（已刷新为当前官方版本）" if refreshed else ""), ok=True)
     else:
-        log("警告：当前 asar 已是汉化状态且找不到原版备份。", warn=True)
-        log("仍可继续（注入是幂等的），但将无法一键还原英文。", warn=True)
-        if not auto_yes:
-            if input("    是否继续？(y/N)：").strip().lower() not in ("y", "yes"):
-                die("已取消。", log=False)
+        die("当前主包已有汉化标记但缺少原版备份。请先恢复同版本官方文件。", log=False)
 
     # 2. 关闭进程（按路径过滤，只杀 Antigravity 自己的）
     kill_processes(auto=auto_yes, resources_dir=resources, no_kill=no_kill)
+    _check_unchanged(asar, source_sha)
+    _check_unchanged(bak, backup_sha)
 
     # 3. 解包
     work = tempfile.mkdtemp(prefix="agy_zh_")
@@ -3944,11 +4395,11 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
             "  为避免影响其他软件，已中止。请检查安装路径是否指向 Antigravity。")
     if ver != TESTED_VERSION:
         log(f"注意：深度适配版本为 v{TESTED_VERSION}，当前为 v{ver}。", warn=True)
-        log("锚点替换均带容错（未命中只跳过不报错），一般可正常使用。", warn=True)
+        log("当前版本可能有差异，请检查未命中和跳过项。", warn=True)
 
     # 4. 注入
     report = []
-    modified = patch_all(extract_dir, engine_code, data, report)
+    modified = patch_all(extract_dir, engine_code, data, report, original_sha=backup_sha)
     log(f"注入完成，共修改 {len(modified)} 个文件", ok=True)
 
     # 5. 语法门禁（有 node 用 node --check；没有则走结构自检）
@@ -4004,11 +4455,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
         if absent:
             official_unpacked -= absent
             log(f"参照包有 {len(absent)} 个外部文件实际不存在（官方包自身问题），已从结构守卫排除", warn=True)
-    # 内置打包器按"目录前缀"判定外部化，与官方 --unpack-dir 的 startsWith 语义一致。
-    # 不用 derive_unpack_pattern 的花括号 glob：那个写法只在单目录时有效，
-    # 多目录时 startsWith("{a,b}") 永远不成立，会把外部文件全塞回包内。
-    # 这里保留 original 集合（未剔除缺失项）来推导前缀——前缀是目录级的，
-    # 与单个文件在不在无关。
+    # 内置打包器使用准确的逐文件清单。前缀仅用于可选的 npx 打包和旧接口。
     unpack_pattern, all_unpacked_entries = derive_unpack_pattern(ref_asar)
     unpack_prefixes = []
     for _p in sorted(all_unpacked_entries):
@@ -4019,8 +4466,10 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     log("正在重新打包 app.asar ..."
         + (f"（外部目录模式：{unpack_pattern}）" if unpack_pattern else "（无外部目录）"))
     try:
+        executable_paths = _asar_paths_with_flag(ref_asar, "executable")
         pack_any(npx, extract_dir, temp_asar, unpack_pattern, unpack_prefixes,
-                 force_builtin=len(unpack_prefixes) > 1)
+                 force_builtin=len(unpack_prefixes) > 1,
+                 executable_paths=executable_paths, unpacked_paths_exact=official_unpacked)
     except AsarToolError as e:
         cleanup_temp(resources, work)
         die(f"打包失败，已中止（原 app.asar 未被修改）。\n  {e}")
@@ -4028,10 +4477,12 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
         cleanup_temp(resources, work)
         die("打包产物缺失，已中止。")
 
-    # 6b. 结构守卫：新包必须包含参照清单的全部外部文件（缺文件=运行风险，零容忍）；
-    #     多出的项视为向官方结构靠拢的修正，放行并提示
+    # 6b. 外置清单和可执行标记须与参照包一致。
     try:
         new_unpacked = get_unpacked_set(temp_asar)
+        if _asar_paths_with_flag(temp_asar, "executable") != executable_paths:
+            cleanup_temp(resources, work)
+            die("新包的可执行文件标记发生变化，已停止。请使用默认内置打包器。")
     except Exception as e:
         cleanup_temp(resources, work)
         die(f"打包产物头部解析失败（{e}），已中止。原文件未被修改。")
@@ -4043,9 +4494,10 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
             "  这通常意味着打包结构发生变化，请把此信息反馈给维护者。")
     extra = new_unpacked - official_unpacked
     if extra:
-        log(f"外部文件清单修正 {len(extra)} 项（向官方结构对齐，更安全）", ok=True)
+        cleanup_temp(resources, work)
+        die(f"新包意外多出 {len(extra)} 个外置文件，已停止。请使用默认内置打包器。")
 
-    # 7. 部署后复检：解包临时产物，验证标记与语法
+    # 7. 部署前回读检查：解包临时产物，验证标记与语法
     verify_dir = os.path.join(work, "v")
     extract_any(npx, temp_asar, verify_dir, quiet=True)
     marker_checks = [
@@ -4060,16 +4512,22 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
                if not os.path.isfile(p) or mk not in open(p, encoding='utf-8', errors='replace').read()]
     if missing:
         cleanup_temp(resources, work)
-        die(f"部署后复检失败（标记缺失：{missing}），已中止。原文件未被修改。")
+        die(f"部署前回读检查失败（标记缺失：{missing}），已中止。原文件未被修改。")
     # preload.js 在校验清单里出现两次（引擎块 + 右键块），去重后再交给门禁，
     # 否则同一个文件会被 node --check / 结构自检 跑两遍，问题也会重复报。
+    try:
+        if not _backup_bound(temp_asar, backup_sha):
+            raise ValueError("未找到原版校验值")
+    except (OSError, ValueError) as exc:
+        cleanup_temp(resources, work)
+        die(f"部署前备份绑定检查失败，未替换主包。{exc}", log=False)
     verify_files = sorted({p for p, _ in marker_checks})
     if NODE_OK:
         bad = node_check(verify_files)
         if bad:
             cleanup_temp(resources, work)
             die("打包产物语法校验失败，已中止。原文件未被修改。")
-        log("部署后复检：注入标记与语法全部验证通过", ok=True)
+        log("部署前回读检查：注入标记与语法全部验证通过", ok=True)
     else:
         problems, warns = structure_check(verify_files)
         for w in warns:
@@ -4077,7 +4535,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
         if problems:
             cleanup_temp(resources, work)
             die("打包产物结构自检失败，已中止。原文件未被修改。\n  " + "\n  ".join(problems))
-        log("部署后复检：注入标记与结构全部通过（未装 Node.js，未做语法级校验）", warn=True)
+        log("部署前回读检查：注入标记与结构全部通过（未装 Node.js，未做语法级校验）", warn=True)
 
     # 8. 原子替换（同卷 os.replace）
     #先做磁盘空间预检：备份 + 新包会同时存在，空间不足会中途失败留下垃圾
@@ -4094,12 +4552,24 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     except OSError:
         pass
 
+    def verify_deploy_inputs():
+        # 文件被短暂占用时，等待期间可能恰好完成官方更新。
+        try:
+            unchanged = (_sha256_file(asar) == source_sha and _sha256_file(bak) == backup_sha)
+            if unchanged:
+                _verify_resources(asar, version, manifest, original)
+        except (OSError, ValueError):
+            unchanged = False
+        if not unchanged:
+            cleanup_temp(resources, work)
+            die("无法确认主包、备份和外置文件仍与开始时一致，已停止。请等更新完成并解除占用后重试。", log=False)
     replaced = False
     try:
         # Windows：杀进程之后文件仍可能被 Defender / 搜索索引短暂占用，
         # 单次 os.replace 会直接把一次正常汉化判成"文件被占用"。
         # 重试 6 次（约 1.5 秒），真的占用才报错。macOS 不重试（权限问题重试无意义）。
         for _try in range(1 if (IS_MAC or IS_LINUX) else 6):
+            verify_deploy_inputs()
             try:
                 os.replace(temp_asar, asar)
                 replaced = True
@@ -4111,6 +4581,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
                     if os.access(resources, os.W_OK):
                         local_tmp = os.path.join(resources, f"app.asar.agyzh.{os.getpid()}.tmp")
                         shutil.copy2(temp_asar, local_tmp)
+                        verify_deploy_inputs()
                         os.replace(local_tmp, asar)
                         replaced = True
                         break
@@ -4120,6 +4591,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
                 time.sleep(0.25)
     except PermissionError:
         # macOS：/Applications 权限不足时用管理员密码重试
+        verify_deploy_inputs()
         if IS_MAC:
             log("权限不足，正在弹出系统密码框以完成替换...", warn=True)
             if _mac_replace_with_admin(temp_asar, asar):
@@ -4164,7 +4636,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     # unpacked 目录：内容与官方完全一致（我们只改 dist/），无需变动；
     # 打包产生的临时 unpacked 目录清理掉
     cleanup_temp(resources, work)
-    log("部署完成：app.asar 已替换（原版备份保留在同目录 app.asar.bak）", ok=True)
+    log("部署完成：app.asar 已替换" + ("（备份 app.asar.bak）" if os.path.isfile(bak) else "（没有原版备份）"), ok=True)
 
     # 8b. macOS：重签（Windows 下自动跳过）
     signed = mac_post_deploy(resources, auto_yes=auto_yes)
@@ -4182,8 +4654,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
             print("      运行完成后重新双击 Antigravity 就能正常打开。")
         else:
             print("      自动修复脚本生成失败，请查看 mac/README.md 的「打不开怎么办」一节。")
-        if not auto_yes:
-            input("\n  按回车键返回菜单...")
+        die("签名未完成，已取消启动。请先修复签名。", log=False)
 
     # 9. 结果报告
     print("-" * 62)
@@ -4194,18 +4665,17 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     print("-" * 62)
 
     # 10. 启动
-    if not auto_yes:
+    if not auto_yes and not ISOLATED:
         # 若在 Linux 下当前 Antigravity 仍在运行（热替换模式），提示用户重启即可
         if IS_LINUX and _linux_running_pids(resources):
             print("\n[✓] 汉化包已热替换完成！由于 Antigravity 当前正在运行，请手动重启一次 Antigravity 即可生效。")
         elif input("是否立即启动 Antigravity？(Y/n)：").strip().lower() in ("", "y", "yes"):
             launch_app(resources)
-    print("\n汉化完成！如界面有少量英文（AI 思考过程、模型名等属于刻意保留），"
-          "可编辑 zh_data.json 增补词条后重新运行。")
+    print("\n主包汉化完成！请核对上方跳过项。界面漏词可编辑 zh_data.json 后重跑。")
 
 
 def cleanup_temp(resources, work):
-    # 清理本次 PID 的临时产物 + 任意历史残留
+    # 仅清理本次 PID 的临时产物，避免碰到其他用户正在使用的副本。
     #   resources/      下：app.asar.agyzh.*
     #   resources/bin/  下：language_server.agyzh.*（打提示词补丁时的中间文件）
     # 只认「带 agyzh 前缀 + .tmp 结尾」的名字，所以 app.asar.bak / language_server.bak
@@ -4220,11 +4690,8 @@ def cleanup_temp(resources, work):
         except OSError:
             continue
         for name in names:
-            if not (name.startswith("app.asar.agyzh.")
-                    or name.startswith("language_server.agyzh.")):
-                continue
-            if not (name.endswith(".tmp") or name.endswith(".tmp.unpacked")
-                    or name.endswith(".tmp.part")):
+            if not re.fullmatch(r"(?:app\.asar|language_server)\.agyzh\.(?:bak\.|restore\.)?"
+                                + str(os.getpid()) + r"\.tmp(?:\.unpacked|\.part)?", name):
                 continue
             p = os.path.join(d, name)
             if os.path.isfile(p):
@@ -4243,32 +4710,46 @@ def cmd_restore(resources, auto_yes=False, no_kill=False):
     print("=" * 62)
     print("  恢复官方英文原版")
     print("=" * 62)
-    # 插件界面文案与 asar 状态无关：放在最前面还原，
-    # 否则「选择 2 恢复原版」之后插件面板仍是中文，形成错配。
+    source_sha = _sha256_file(asar)
     try:
-        n_plugin = restore_plugin_ui([])
-        if n_plugin:
-            log(f"插件界面文案：已还原 {n_plugin} 个文件", ok=True)
-    except Exception as e:
-        log(f"插件界面文案还原失败（不影响主界面）：{type(e).__name__}: {e}", warn=True)
+        manifest, original = {}, {}
+        version = _app_identity(asar, manifest)
+        localized = asar_is_localized(asar)
+        if localized:
+            backup_sha = _sha256_file(bak) if os.path.isfile(bak) else None
+            if not backup_sha or asar_is_localized(bak) or _app_identity(bak, original) != version:
+                die("主包备份缺失、已汉化或版本不一致，未执行还原。", log=False)
+            if not _backup_bound(asar, backup_sha):
+                log("旧版未记录原版校验值，无法完整确认备份来源。将按版本和文件清单核对。", warn=True)
+            _verify_resources(asar, version, manifest, original)
+    except ValueError as exc:
+        die(str(exc), log=False)
+    # 在可能取消的关闭进程确认之后才允许改动插件。
+    if localized or ls_is_localized(find_language_server(resources)):
+        _mac_preflight(resources)
+        kill_processes(auto=auto_yes, resources_dir=resources, no_kill=no_kill)
+    _check_unchanged(asar, source_sha)
+    if localized:
+        _check_unchanged(bak, backup_sha)
+
+    def restore_plugins():
+        try:
+            n_plugin = restore_plugin_ui([])
+            if n_plugin:
+                log(f"插件界面文案：已还原 {n_plugin} 个文件", ok=True)
+        except Exception as e:
+            log(f"插件界面文案还原失败（不影响主界面）：{type(e).__name__}", warn=True)
     # 关键：当前 asar 已是官方英文时必须直接返回。
     # 否则会拿旧备份覆盖新版本 —— 例如用户汉化过 2.31.2、官方自动升级到 2.33.0 后
     # 再点「恢复原版」，旧备份会把 2.31.2 的 asar 塞进 2.33.0 的安装目录，
     # 造成 asar 与 exe 版本错配，应用直接起不来。
-    if not asar_is_localized(asar):
-        # asar 已经是官方原版，但 language_server 可能还留着中文标题补丁。
-        # 这条分支原本会直接 return，不处理就会出现「界面英文、标题中文」的错配。
+    if not localized:
         if ls_is_localized(find_language_server(resources)):
-            kill_processes(auto=auto_yes, resources_dir=resources, no_kill=no_kill)
             if restore_language_server(resources) and IS_MAC:
-                # macOS：语言服务器一还原，主包资源封条里记的哈希就过期了，
-                # 不重签的话 App 会提示「已损坏」打不开。
-                if _codesign_available():
-                    mac_post_deploy(resources, auto_yes=auto_yes)
-                else:
-                    log("未找到 codesign，无法重签（还原后应用可能提示「已损坏」，"
-                        "见 mac/README.md 的修复命令）", warn=True)
-        log("当前已是官方英文原版，无需恢复。", ok=True)
+                if not mac_post_deploy(resources, auto_yes=auto_yes):
+                    die("标题程序已还原，但应用重签失败。请先修复签名。", log=False)
+        restore_plugins()
+        log("主界面未检测到汉化标记，无需恢复主包。", ok=True)
         if os.path.isfile(bak):
             log("（检测到旧备份，但它可能是更早的版本，已保留未动）", warn=True)
         return
@@ -4278,40 +4759,51 @@ def cmd_restore(resources, auto_yes=False, no_kill=False):
     if asar_is_localized(bak):
         die("备份文件本身已被汉化污染（非官方原版），拒绝执行恢复以免损坏。\n"
             "请重装 Antigravity 获取官方原版。")
-    if asar_is_localized(asar):
-        kill_processes(auto=auto_yes, resources_dir=resources, no_kill=no_kill)
-    tmp = asar + ".restore.tmp"
+    def verify_restore_inputs():
+        try:
+            _verify_resources(asar, version, manifest, original)
+        except ValueError as exc:
+            die(str(exc), log=False)
+        _check_unchanged(asar, source_sha)
+        _check_unchanged(bak, backup_sha)
+
+    tmp = None
     try:
+        with tempfile.NamedTemporaryFile(dir=resources, prefix="agy_restore_", delete=False) as f:
+            tmp = f.name
         shutil.copy2(bak, tmp)
+        _check_unchanged(tmp, backup_sha)
+        verify_restore_inputs()
         os.replace(tmp, asar)
     except PermissionError:
+        verify_restore_inputs()
         if IS_LINUX and _linux_replace_with_admin(bak, asar):
             pass
-        elif IS_MAC and _mac_replace_with_admin(bak, asar):
+        elif IS_MAC and _mac_copy_with_admin(bak, asar):
             pass
         else:
             raise
+    finally:
+        if tmp:
+            _discard(tmp)
+    _check_unchanged(asar, backup_sha)
     # 标题提示词补丁一并回滚。失败只在日志里提示，不影响 asar 已完成的还原。
     # 但「已恢复官方英文原版」这句不能无条件打：本来有补丁却还原失败时，
     # 用户看到的应该是「asar 恢复好了、语言服务器没恢复」，不能含糊过去。
     ls_was_patched = ls_is_localized(find_language_server(resources))
     if ls_was_patched and not restore_language_server(resources):
         log("注意：language_server 未能还原，标题生成器仍是中文版（详见上方提示）", warn=True)
-    log("已恢复官方英文原版", ok=True)
+    log("主界面程序包已还原", ok=True)
+    restore_plugins()
 
     # macOS：还原 asar 同样破坏了签名，必须重签，否则还原后反而打不开
     if IS_MAC:
-        if _codesign_available():
-            mac_post_deploy(resources, auto_yes=auto_yes)
-            # 与汉化流程一致：顺手把修复脚本刷新到当前版本，
-            # 避免旧版脚本残留（它不会写稳定身份）
-            _mac_write_fix_script(resources)
-        else:
-            log("未找到 codesign，无法自动重签（还原后软件可能提示「已损坏」）", warn=True)
-            log("  解决：安装 Xcode 命令行工具（xcode-select --install），"
-                "再运行一次本还原流程。", warn=True)
+        signed = mac_post_deploy(resources, auto_yes=auto_yes)
+        _mac_write_fix_script(resources)
+        if not signed:
+            die("主包已还原，但应用重签失败。请先修复签名。", log=False)
 
-    if not auto_yes:
+    if not auto_yes and not ISOLATED:
         if input("是否立即启动 Antigravity？(Y/n)：").strip().lower() in ("", "y", "yes"):
             launch_app(resources)
 
@@ -4326,10 +4818,31 @@ def cmd_status(resources):
     if not os.path.isfile(asar):
         die("未找到 app.asar")
     loc = asar_is_localized(asar)
-    log(f"当前状态：{'已汉化' if loc else '官方英文原版'}", ok=True)
+    try:
+        manifest = {}
+        version = _app_identity(asar, manifest)
+    except ValueError as exc:
+        die(str(exc), log=False)
+    log(f"当前状态：{'已汉化' if loc else '未检测到本工具汉化标记'}（v{version}）", ok=True)
+    try:
+        _verify_resources(asar, version, manifest)
+    except ValueError as exc:
+        log(str(exc), warn=True)
     if os.path.isfile(bak):
-        bak_loc = asar_is_localized(bak)
-        log(f"原版备份：存在（{'正常' if not bak_loc else '警告：已被污染'}）", ok=not bak_loc)
+        try:
+            original = {}
+            usable = not asar_is_localized(bak) and _app_identity(bak, original) == version
+            if usable:
+                _verify_resources(asar, version, manifest, original)
+                if loc:
+                    if _backup_bound(asar, _sha256_file(bak)):
+                        log("备份 SHA-256 与汉化时的记录一致", ok=True)
+                    else:
+                        log("旧版未保存原版校验值，无法完整确认备份来源。", warn=True)
+        except (ValueError, OSError):
+            usable = False
+        log("原版备份：" + ("版本及清单匹配且无汉化标记" if usable else "版本、清单、校验值或外置文件异常，或备份已汉化"),
+            ok=usable, warn=not usable)
     else:
         log("原版备份：不存在" + ("（已汉化状态无备份，无法还原英文！）" if loc else ""), warn=loc)
     try:
@@ -4340,29 +4853,38 @@ def cmd_status(resources):
     ls_path = find_language_server(resources)
     if ls_path:
         if ls_is_localized(ls_path):
-            log("对话标题生成：已中文化（language_server 提示词已替换）", ok=True)
+            if _windows_certificate(ls_path):
+                log("标题程序已有旧补丁，签名可能失效。请先还原或重装官方版。", warn=True)
+            else:
+                log("对话标题生成：检测到中文提示词")
         else:
-            log("对话标题生成：官方英文（重新运行汉化即可启用中文标题）", warn=True)
+            if _windows_certificate(ls_path):
+                log("对话标题生成：检测到证书或无法确认格式，保留原程序，语言由应用决定")
+            else:
+                log("对话标题生成：未检测到本工具的中文提示词", warn=True)
         ls_bak = ls_path + LS_BAK_SUFFIX
         if os.path.isfile(ls_bak):
             bad = ls_is_localized(ls_bak)
             try:
                 mb = os.path.getsize(ls_bak) / 1048576
-                log(f"标题提示词备份：{mb:.0f} MB（{'警告：已被污染' if bad else '正常'}）",
+                log(f"标题提示词备份：{mb:.0f} MB（{'警告：已被污染' if bad else '未检测到中文补丁'}）",
                     ok=not bad)
             except OSError:
-                log(f"标题提示词备份：存在（{'警告：已被污染' if bad else '正常'}）", ok=not bad)
+                log(f"标题提示词备份：存在（{'警告：已被污染' if bad else '未检测到中文补丁'}）", ok=not bad)
     # 插件界面文案状态（内置插件的 sidecar 是跨源 iframe，走静态文案替换）
     try:
-        n_plugin = plugin_ui_state()
+        conflicts = []
+        n_plugin = plugin_ui_state(conflicts)
         if n_plugin:
             log(f"插件界面文案：已汉化（{n_plugin} 个文件）", ok=True)
         elif plugin_asset_roots():
-            log("插件界面文案：官方英文（重新运行汉化即可启用）", warn=True)
+            log("插件界面文案：未检测到可核实的汉化文件", warn=True)
         else:
-            log("插件界面文案：未检测到内置插件目录（跳过）")
-    except Exception:
-        pass
+            log("插件界面文案：已隔离或未检测到内置插件目录（跳过）")
+        if conflicts:
+            log("以下插件文件与备份不符或无法核对，还原时会跳过：" + "、".join(conflicts), warn=True)
+    except Exception as exc:
+        log(f"插件界面状态无法核实（{type(exc).__name__}）", warn=True)
     # macOS 追加：签名健康度（这是 Mac 上最常见的故障点）
     mac_status_extra(resources)
 
@@ -4389,21 +4911,35 @@ def cmd_chinese_output(auto_yes=False):
     print("=" * 62)
     print("  AI 回复中文化（全局规则）")
     print("=" * 62)
-    if os.path.isfile(path):
-        print(_fit_glyphs("[✓] 当前状态：已启用（规则文件存在）"))
+    def matches_template():
+        if os.path.islink(path) or not os.path.isfile(path):
+            return False
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                return f.read(len(RULE_BODY) + 1) == RULE_BODY
+        except (OSError, UnicodeError):
+            return False
+
+    if os.path.lexists(path):
+        if not matches_template():
+            log("同名规则与内置内容不同或不可读取。已保留，不覆盖、不移除。请自行核对 " + path, warn=True)
+            return
+        print(_fit_glyphs("[✓] 现有规则与内置模板一致"))
         print("-" * 62)
         print(RULE_BODY)
-        ans = "y" if auto_yes else input("输入 1=保留并刷新 / 2=移除该规则 / 回车=取消：").strip()
+        ans = "1" if auto_yes else input("输入 1=保留 / 2=移除该规则 / 回车=取消：").strip()
         if ans == "2":
+            if not matches_template():
+                log("文件已变化，取消移除。", warn=True)
+                return
             os.remove(path)
-            log("已移除规则：AI 将恢复默认语言行为", ok=True)
+            log("已移除本工具的中文回复规则。", ok=True)
             return
-        if ans not in ("1", "y"):
-            print("已取消。")
-            return
+        print("已保留。")
+        return
     else:
         print("说明：界面汉化管不了 AI 生成的回复内容——正确的做法是加一条全局规则，")
-        print("让模型自己用中文回复（思考过程仍保留英文，不影响推理质量）。")
+        print("要求模型用简体中文回复。")
         print("-" * 62)
         print("将写入以下规则到：" + path)
         print(RULE_BODY)
@@ -4412,10 +4948,12 @@ def cmd_chinese_output(auto_yes=False):
             print("已取消。")
             return
     os.makedirs(rd, exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding='utf-8') as f:
-        f.write(RULE_BODY)
-    os.replace(tmp, path)
+    try:
+        with open(path, "x", encoding="utf-8") as f:
+            f.write(RULE_BODY)
+    except FileExistsError:
+        log("同名文件已出现，取消写入。", warn=True)
+        return
     log(f"规则已写入：{path}", ok=True)
     print("提示：规则对新对话生效；已在进行的对话可能需要新开一轮才受影响。")
 
@@ -4424,8 +4962,7 @@ def cmd_chinese_output(auto_yes=False):
 # 检查更新
 # ----------------------------------------------------------------------------
 # 设计边界（改这里前请先读）：
-#   1. 全程序唯一的联网入口。只有用户主动点「检查更新」才会发请求，
-#      汉化 / 还原 / 状态 / AI 中文化 全程零网络行为，这是本工具的核心承诺。
+#   1. 此处是手动检查更新入口。另可显式选择 --use-npx 在线获取打包工具。
 #   2. 只读取 Release 元数据，不下载执行任何远端代码；
 #      下载也只落一个 zip 到桌面，绝不自动替换自身文件。
 #   3. 任何网络异常都必须静默降级成一句话，绝不能甩堆栈、绝不能卡住主流程。
@@ -4482,25 +5019,38 @@ def _http_get(url, timeout, binary=False):
         "Accept": "application/vnd.github+json",
     })
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        raw = resp.read()
+        raw = resp.read(2 * 1024 * 1024 + 1)
+    if len(raw) > 2 * 1024 * 1024:
+        raise ValueError("发布信息过大")
     return raw if binary else json.loads(raw.decode("utf-8", "replace"))
 
 
-def _pick_zip(assets):
-    """按当前系统挑对应的压缩包（包命名：...-windows-vX.Y.zip / ...-mac-vX.Y.zip / ...-linux-vX.Y.*）"""
+def _release_asset(assets, tag, filename):
+    """仅接受本仓库、本次发布和对应文件名的唯一下载项。"""
+    if not isinstance(assets, list) or not re.fullmatch(r"v[0-9]{1,8}(?:\.[0-9]{1,8}){1,2}", tag):
+        return None
+    base = f"https://github.com/{UPDATE_REPO}/releases/download/{tag}/"
+    matches = [a for a in assets if isinstance(a, dict) and a.get("name") == filename]
+    if len(matches) != 1 or matches[0].get("browser_download_url") != base + filename:
+        return None
+    return matches[0]
+
+
+def _pick_zip(assets, tag=TOOL_VERSION):
     key = "mac" if IS_MAC else ("windows" if IS_WIN else "linux")
-    for a in assets or []:
-        name = (a.get("name") or "").lower()
-        if (name.endswith(".zip") or name.endswith(".tar.gz")) and key in name and a.get("browser_download_url"):
-            return a
-    return None
+    name = f"Antigravity-YiJianHanHua-{key}-{tag}.zip"
+    return _release_asset(assets, tag, name)
 
 
-def _pick_sums(assets):
-    for a in assets or []:
-        if (a.get("name") or "").strip().lower() == "sha256sums.txt" and a.get("browser_download_url"):
-            return a
-    return None
+def _expected_checksum(raw, name):
+    matches = []
+    for line in raw.decode("utf-8-sig").splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[1].strip().lstrip("*") == name:
+            matches.append(parts[0].lower())
+    if len(matches) != 1 or not re.fullmatch("[0-9a-f]{64}", matches[0]):
+        raise ValueError("校验记录缺失、重复或格式不正确")
+    return matches[0]
 
 
 def _desktop_dir():
@@ -4542,49 +5092,57 @@ def _discard(tmp):
 
 
 def _unique_path(path):
-    """目标已存在就自动改名，绝不静默覆盖用户已有的文件"""
-    if not os.path.exists(path):
-        return path
+    """选择未占用的名字，提交下载时还要防止同时下载抢占同一文件。"""
     base, ext = os.path.splitext(path)
-    for i in range(1, 100):
-        cand = f"{base}({i}){ext}"
-        if not os.path.exists(cand):
-            return cand
-    return path
+    for i in range(10000):
+        candidate = path if not i else f"{base}({i}){ext}"
+        if not os.path.lexists(candidate):
+            return candidate
+    raise FileExistsError("同名文件过多，请清理下载目录后重试")
 
 
-def _download_to(url, dest, expect_size=0):
-    """分块下载 + 进度显示；失败清掉半成品。返回 (ok, err)"""
-    tmp = dest + ".part"
+def _download_to(url, dest, expect_size, expected_sha=None):
+    """独立临时文件。验证通过后才以不覆盖的方式交付给用户。"""
+    tmp = None
     try:
+        if type(expect_size) is not int or not 0 < expect_size <= 128 * 1024 * 1024:
+            return False, "发布包大小异常"
         req = urllib.request.Request(url, headers={
             "User-Agent": f"Antigravity-YiJianHanHua/{TOOL_VERSION}",
         })
         got = 0
-        with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as resp, open(tmp, "wb") as f:
-            while True:
-                chunk = resp.read(DL_CHUNK)
-                if not chunk:
-                    break
-                f.write(chunk)
-                got += len(chunk)
-                if expect_size:
-                    pct = min(100, got * 100 // expect_size)
-                    print(f"\r  下载中 {pct}%（{got // 1024} KB / {expect_size // 1024} KB）   ",
-                          end="", flush=True)
-                else:
-                    print(f"\r  下载中 {got // 1024} KB   ", end="", flush=True)
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(dest), suffix=".part", delete=False) as f:
+            tmp = f.name
+            with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as resp:
+                while True:
+                    chunk = resp.read(DL_CHUNK)
+                    if not chunk:
+                        break
+                    got += len(chunk)
+                    if got > expect_size:
+                        return False, "下载内容超过发布大小"
+                    f.write(chunk)
+                    print(f"\r  下载中 {got * 100 // expect_size}%   ", end="", flush=True)
         print("", flush=True)
-        os.replace(tmp, dest)
+        if got != expect_size:
+            return False, "文件下载不完整"
+        if not expected_sha or _sha256_file(tmp) != expected_sha:
+            return False, "SHA256 校验不通过，未保存安装包"
+        if IS_WIN:
+            os.rename(tmp, dest)  # Windows 已存在同名文件时拒绝覆盖
+            tmp = None
+        else:
+            os.link(tmp, dest)
         return True, None
+    except FileExistsError:
+        return False, "文件已被其他下载占用，请重试"
     except KeyboardInterrupt:
-        # 用户中途按 Ctrl+C：必须清掉半成品，否则下次会留一个 .part 垃圾文件
-        print("", flush=True)
-        _discard(tmp)
         return False, "已取消"
     except Exception as e:
-        _discard(tmp)
         return False, _brief_err(e)
+    finally:
+        if tmp:
+            _discard(tmp)
 
 
 def cmd_check_update(auto_yes=False):
@@ -4593,7 +5151,7 @@ def cmd_check_update(auto_yes=False):
     print("  检查更新")
     print("=" * 62)
     print(f"  当前版本：{TOOL_VERSION}")
-    print(f"  正在查询 GitHub Release（最多等 {UPDATE_TIMEOUT} 秒）...")
+    print(f"  正在查询 GitHub Release（连接超时 {UPDATE_TIMEOUT} 秒）...")
     try:
         data = _http_get(UPDATE_API, UPDATE_TIMEOUT)
     except Exception as e:
@@ -4603,23 +5161,27 @@ def cmd_check_update(auto_yes=False):
         print(f"  {UPDATE_PAGE}")
         return
 
-    tag = _safe_text(data.get("tag_name") or "")
-    page = data.get("html_url") or UPDATE_PAGE
-    cur = _parse_ver(TOOL_VERSION)
-    new = _parse_ver(tag)
-    if cur is None or new is None:
-        log(f"版本号无法自动比较（本地 {TOOL_VERSION} / 远端 {tag or '空'}）", warn=True)
-        print(f"  发布页：{page}")
+    tag = data.get("tag_name") if isinstance(data, dict) else None
+    if (not isinstance(tag, str) or not re.fullmatch(r"v[0-9]{1,8}(?:\.[0-9]{1,8}){1,2}", tag)
+            or data.get("draft") or data.get("prerelease")):
+        log("未获得可核对的正式版本信息，请到发布页查看。", warn=True)
+        print(UPDATE_PAGE)
         return
-    if _ver_cmp(new, cur) <= 0:
-        log(f"已是最新版本（{TOOL_VERSION}）", ok=True)
+    page = f"https://github.com/{UPDATE_REPO}/releases/tag/{tag}"
+    cmp = _ver_cmp(_parse_ver(tag), _parse_ver(TOOL_VERSION))
+    if cmp <= 0:
+        log(f"已是最新版本（{TOOL_VERSION}）" if cmp == 0 else
+            f"当前版本 {TOOL_VERSION} 高于已发布版本 {tag}，无需更新。", ok=True)
         return
 
     assets = data.get("assets") or []
-    zip_asset = _pick_zip(assets)
+    zip_asset = _pick_zip(assets, tag)
+    if zip_asset and (type(zip_asset.get("size")) is not int or
+                      not 0 < zip_asset["size"] <= 128 * 1024 * 1024):
+        zip_asset = None
     print("-" * 62)
     log(f"发现新版本：{tag}（当前 {TOOL_VERSION}）", ok=True)
-    pub = (data.get("published_at") or "")[:10]
+    pub = str(data.get("published_at") or "")[:10]
     if pub:
         print(f"  发布时间：{pub}")
     if zip_asset:
@@ -4627,7 +5189,7 @@ def cmd_check_update(auto_yes=False):
               f"（{(zip_asset.get('size') or 0) / 1048576:.2f} MB）")
     print("-" * 62)
 
-    body = (data.get("body") or "").strip()
+    body = str(data.get("body") or "").strip()
     if body:
         lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
         print("  更新说明（摘要）：")
@@ -4665,49 +5227,35 @@ def cmd_check_update(auto_yes=False):
         print("  输入无效，已取消。")
         return
 
-    dest_dir = _desktop_dir() or SCRIPT_DIR
-    dest = _unique_path(os.path.join(dest_dir, zip_asset["name"]))
-    if os.path.exists(os.path.join(dest_dir, zip_asset["name"])):
-        print("  桌面上已经有同名文件了，这次存成另一个名字，不会覆盖你原来的：")
-    print(f"  下载到：{dest}")
-    ok, err = _download_to(zip_asset["browser_download_url"], dest, zip_asset.get("size") or 0)
-    if not ok:
-        log(f"下载失败：{err}", warn=True)
-        print("  下不动的时候建议自己去浏览器下载：")
-        print(f"  {zip_asset['browser_download_url']}")
+    sums = _release_asset(assets, tag, "SHA256SUMS.txt")
+    if not sums:
+        log("缺少可核对的 SHA256SUMS.txt，未下载。请在发布页核实。", warn=True)
+        print(page)
         return
-    log("下载完成", ok=True)
-
-    digest = _sha256_file(dest)
-    print(f"  文件 SHA256：{digest}")
-    sums = _pick_sums(assets)
-    if sums:
-        try:
-            txt = _http_get(sums["browser_download_url"], UPDATE_TIMEOUT, binary=True)
-            expect = None
-            for ln in txt.decode("utf-8", "replace").splitlines():
-                parts = ln.split()
-                if len(parts) >= 2 and os.path.basename(parts[-1]) == zip_asset["name"]:
-                    expect = parts[0].strip().lower()
-                    break
-            if expect is None:
-                log("校验文件里没有本包的记录，跳过校验", warn=True)
-            elif expect == digest:
-                log("SHA256 校验通过", ok=True)
-            else:
-                log("SHA256 校验不通过！文件可能不完整或被掉包，请勿使用", warn=True)
-                print(f"  期望：{expect}")
-                print(f"  实际：{digest}")
-                return
-        except Exception as e:
-            log(f"校验文件下载失败（{_brief_err(e)}），跳过校验", warn=True)
-    else:
-        log("该 Release 未附带 SHA256SUMS.txt，跳过校验", warn=True)
+    try:
+        txt = _http_get(sums["browser_download_url"], UPDATE_TIMEOUT, binary=True)
+        expected = _expected_checksum(txt, zip_asset["name"])
+    except Exception as e:
+        log(f"无法确认安装包校验值（{_brief_err(e)}），未下载。", warn=True)
+        print(page)
+        return
+    try:
+        dest = _unique_path(os.path.join(_desktop_dir() or SCRIPT_DIR, zip_asset["name"]))
+    except OSError:
+        log("无法选择下载文件名，请检查下载目录。", warn=True)
+        return
+    print(f"  下载到：{dest}")
+    ok, err = _download_to(zip_asset["browser_download_url"], dest, zip_asset["size"], expected)
+    if not ok:
+        log(f"下载未完成：{err}", warn=True)
+        print(f"  发布页：{page}")
+        return
+    log(f"下载完成，SHA256 校验通过：{expected}", ok=True)
 
     print("-" * 62)
     print(f"  已保存到：{dest}")
-    print("  下一步：先退出本程序，再解压这个 zip，把里面的文件覆盖到你现在的目录，")
-    print("  然后重新运行。正在运行时替换文件会让当前窗口读错，顺序别反。")
+    print("  下一步：先退出本程序，再将这个 zip 完整解压到新目录，")
+    print("  然后重新运行。请保留旧目录，核对新版启动正常后再自行处理。")
 
 
 # ----------------------------------------------------------------------------
@@ -4748,7 +5296,12 @@ def menu_pause():
 
 
 def main():
-    args = [a for a in sys.argv[1:]]
+    global ISOLATED, SKIP_PLUGINS, USE_NPX
+    args = sys.argv[1:]
+    ISOLATED = "--isolated" in args
+    SKIP_PLUGINS = "--skip-plugins" in args
+    USE_NPX = "--use-npx" in args and not ISOLATED
+    args = [a for a in args if a not in ("--isolated", "--skip-plugins", "--use-npx")]
     auto_yes = "--yes" in args or "/y" in args
     no_kill = "--no-kill" in args
     if no_kill and not IS_LINUX:
@@ -4761,17 +5314,30 @@ def main():
     path_override = None
     if "--path" in args:
         i = args.index("--path")
-        path_override = args[i + 1] if i + 1 < len(args) else None
-        args = [a for a in args if a != "--path" and a != path_override]
+        if i + 1 >= len(args) or not args[i + 1].strip() or args[i + 1].startswith("--"):
+            die("--path 后必须指定目标路径，已取消。", log=False)
+        path_override = args[i + 1]
+        del args[i:i+2]
 
     cmd = args[0] if args else ""
-
+    if len(args) > 1 or cmd.startswith("-"):
+        die("无法识别命令参数。请核对命令，含空格的路径需要加双引号。", log=False)
+    if ISOLATED and (not path_override or cmd not in ("apply", "restore", "status")):
+        die("隔离检查需要 apply、restore 或 status，并用 --path 指向可写的测试副本。", log=False)
     # 检查更新不依赖 Antigravity 是否安装：没装软件的人也要能查新版本
     if cmd in ("update", "check-update", "u", "5"):
         cmd_check_update(auto_yes)
         return
 
-    resources = find_resources(path_override)
+    resources = find_resources(path_override, interactive=not cmd and sys.stdin.isatty())
+    if ISOLATED:
+        if IS_MAC and cmd != "status":
+            die("Mac 隔离检查仅支持 status，以免对应用重新签名。", log=False)
+        if not os.access(resources, os.W_OK) or not os.path.isfile(os.path.join(resources, ".agy-test-copy")):
+            die("隔离模式需要可写副本，请在副本 resources 下创建 .agy-test-copy 标记。", log=False)
+        log("隔离模式：仅处理指定副本，跳过用户插件、启动和进程管理。")
+    elif path_override and not SKIP_PLUGINS:
+        log("--path 只选择安装目录，仍会处理当前用户的插件。可加 --skip-plugins 跳过。", warn=True)
 
     if cmd in ("apply", "a", "1"):
         npx = check_env()
@@ -4795,12 +5361,14 @@ def main():
             plat = "macOS" if IS_MAC else ("Windows" if IS_WIN else "Linux")
             print("=" * 62)
             print(f"  Antigravity 一键汉化 {TOOL_VERSION}（当前系统：{plat}）")
+            print(f"  目标目录：{resources}")
             print("=" * 62)
             print("  [1] 一键汉化（官方更新后重新运行即可）")
             print("  [2] 恢复官方英文原版")
             print("  [3] 查看状态")
             print("  [4] AI 回复中文化（让 AI 用中文回答，可开可关）")
             print("  [5] 检查更新（查 GitHub 上有没有新版本）")
+
             print("  [0] 退出")
             print("  （每个操作做完会回到本菜单，可以接着做下一件事）")
             if IS_MAC:
@@ -4810,13 +5378,13 @@ def main():
             except (EOFError, KeyboardInterrupt):
                 # 不能直接 return：退出码 0 会让 .bat 判定"全部成功"立刻关窗，
                 # 用户看到的就是"随便按一下窗口就没了"。统一按中断处理。
-                print("\n  已中断（Ctrl+C 或输入已关闭）。软件没有被改动。")
+                print("\n  已中断（Ctrl+C 或输入已关闭）。请根据上方记录或菜单 3 核对已完成的操作。")
                 raise SystemExit(EXIT_CANCELLED)
             if c == "1":
                 npx = check_env()
                 lock = acquire_lock()
                 try:
-                    cmd_apply(resources, npx, auto_yes=False)
+                    cmd_apply(resources, npx, auto_yes=False, no_kill=no_kill)
                 finally:
                     release_lock(lock)
                 menu_pause()
@@ -4824,7 +5392,7 @@ def main():
             if c == "2":
                 lock = acquire_lock()
                 try:
-                    cmd_restore(resources)
+                    cmd_restore(resources, no_kill=no_kill)
                 finally:
                     release_lock(lock)
                 menu_pause()
@@ -4857,8 +5425,8 @@ if __name__ == "__main__":
         main()
     except SystemExit:
         raise
-    except KeyboardInterrupt:
-        print("\n  已中断（Ctrl+C 或输入已关闭）。软件没有被改动。")
+    except (KeyboardInterrupt, EOFError):
+        print("\n  已中断（Ctrl+C 或输入已关闭）。请根据上方记录或菜单 3 核对已完成的操作。")
         sys.exit(EXIT_CANCELLED)
     except Exception as e:
         # 把最常见的 Windows 文件错误翻译成人话。技术细节仍然完整写进日志，
@@ -4869,11 +5437,11 @@ if __name__ == "__main__":
             human = ("文件正被其他程序占用（最常见：Antigravity 没完全退出，或杀毒软件正在扫描）。\n"
                      "  请彻底退出 Antigravity（包括右下角托盘图标）后重新运行本程序；\n"
                      "  若装了杀毒软件，等十几秒再试一次。\n"
-                     "  本次没有改动你的 Antigravity，可以放心重试。")
+                     "  请先用菜单 3 核对当前状态后再重试。")
         elif winerr == 5:
             human = ("没有权限修改 Antigravity 的安装目录。\n"
                      "  请右键本程序 → 选择「以管理员身份运行」，然后重试。\n"
-                     "  本次没有改动你的 Antigravity，可以放心重试。")
+                     "  请先用菜单 3 核对当前状态后再重试。")
         msg = human or f"程序异常终止：{type(e).__name__}: {e}"
         print(_fit_glyphs(f"[✗] {msg}"))
         _write_fail_log(traceback.format_exc())
