@@ -49,6 +49,7 @@ Windows 带证书的标题程序保持原样。菜单 5 检查更新，菜单 4 
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -173,8 +174,8 @@ TRAY_END = "// ===== [AGY_ZH_TRAY_END] ====="
 CTX_START = "// ===== [AGY_ZH_CTXMENU_START] 原生右键菜单翻译 ====="
 CTX_END = "// ===== [AGY_ZH_CTXMENU_END] ====="
 
-TOOL_VERSION = "v1.24.0"
-TESTED_VERSION = "2.40.0"  # Windows 隔离副本，非真机界面验收
+TOOL_VERSION = "v1.25.4"
+TESTED_VERSION = "2.42.0"  # Windows 隔离副本，非真机界面验收
 ISOLATED = False
 SKIP_PLUGINS = False
 USE_NPX = False
@@ -224,6 +225,11 @@ MAC_PATTERNS = [
     "/Applications/*.app/Contents/Resources",       # 应用名大小写/变体
 ]
 LINUX_PATHS = [
+    os.path.expanduser("~/.local/share/antigravity-app/resources"),
+    "/opt/antigravity-app/resources",
+    "/usr/lib/antigravity-app/resources",
+    "/usr/share/antigravity-app/resources",
+    "/usr/local/share/antigravity-app/resources",
     os.path.expanduser("~/.local/share/antigravity/resources"),
     os.path.expanduser("~/.local/share/Antigravity/resources"),
     "/opt/Antigravity/resources",
@@ -468,6 +474,10 @@ def find_resources(override=None, interactive=False):
             os.path.expanduser("~/.local/bin/antigravity"),
             "/usr/local/bin/antigravity",
             "/usr/bin/antigravity",
+            "/usr/bin/antigravity-app",
+            "/usr/local/bin/antigravity-app",
+            os.path.expanduser("~/.local/bin/antigravity-app"),
+            shutil.which("antigravity-app"),
         ):
             if bin_cand and os.path.exists(bin_cand):
                 try:
@@ -510,7 +520,7 @@ def find_resources(override=None, interactive=False):
                 continue
             try:
                 exe = os.path.realpath(f"/proc/{entry}/exe")
-                if os.path.basename(exe).lower() == "antigravity":
+                if os.path.basename(exe).lower() in ("antigravity", "antigravity-app"):
                     r = _resources_from_given(os.path.dirname(exe))
                     if r:
                         log(f"已从运行中的进程自动定位到 Antigravity：{r}", ok=True)
@@ -797,7 +807,7 @@ def asar_run(npx, *args, timeout=300, soft=False):
     return r.stdout
 
 
-def asar_extract_py(asar_path, out_dir):
+def asar_extract_py(asar_path, out_dir, only_files=None):
     """纯 Python 解包 app.asar（官方工具失败时的回退方案）。
 
     为什么需要它：@electron/asar 的 extract 是"一个坏条目带走全部"——
@@ -809,6 +819,7 @@ def asar_extract_py(asar_path, out_dir):
     这里逐条处理：缺失的外部文件跳过并记录，不阻塞汉化。
     跳过意味着重打包后该条目消失——与官方包"实际读不到"的状态一致，不影响运行。
 
+    only_files 仅用于已完成全量校验的临时包，按正斜杠相对路径取出待复检脚本。
     返回 (解出文件数, 跳过的相对路径列表, 跳过的符号链接列表)
     """
     import struct as _struct
@@ -839,8 +850,11 @@ def asar_extract_py(asar_path, out_dir):
             for name, entry in node.get('files', {}).items():
                 rel = os.path.join(prefix, name) if prefix else name
                 if 'files' in entry:
-                    os.makedirs(os.path.join(out_dir, rel), exist_ok=True)
+                    if only_files is None:
+                        os.makedirs(os.path.join(out_dir, rel), exist_ok=True)
                     walk(entry, rel)
+                    continue
+                if only_files is not None and rel.replace(os.sep, '/') not in only_files:
                     continue
                 if 'link' in entry:
                     # 符号链接：Windows 创建需特权，官方包当前不含此类条目。
@@ -1427,7 +1441,7 @@ def structure_check(files):
     for f in files:
         name = os.path.basename(f)
         try:
-            c = open(f, encoding='utf-8').read()
+            c = Path(f).read_text(encoding='utf-8')
         except UnicodeDecodeError as e:
             problems.append(f"{name}: UTF-8 解码失败（{e}）")
             continue
@@ -1776,12 +1790,18 @@ def launch_app(resources_dir):
     install_root = os.path.dirname(os.path.abspath(resources_dir))
     exe = None
     for cand in (
+        os.path.join(install_root, "antigravity-app"),
         os.path.join(install_root, "antigravity"),
         os.path.join(install_root, "Antigravity"),
+        os.path.expanduser("~/.local/bin/antigravity-app"),
+        shutil.which("antigravity-app"),
         os.path.expanduser("~/.local/bin/antigravity"),
         shutil.which("antigravity"),
     ):
         if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            # 同时装有两个版本时，不能启动另一份安装。
+            if os.path.dirname(os.path.realpath(cand)) != os.path.realpath(install_root):
+                continue
             exe = cand
             break
     if not exe:
@@ -1797,11 +1817,11 @@ def launch_app(resources_dir):
             close_fds=True, start_new_session=True, env=child_env)
         time.sleep(0.8)
         if p.poll() is not None:
-            log("启动失败：进程立刻退出了（可手动运行 antigravity 打开）", warn=True)
+            log("启动失败：进程立刻退出了（可从应用菜单手动打开）", warn=True)
             return
         log(f"已启动 Antigravity（{exe}）", ok=True)
     except Exception as e:
-        log(f"启动失败：{e}（可手动运行 antigravity 打开）", warn=True)
+        log(f"启动失败：{e}（可从应用菜单手动打开）", warn=True)
 
 
 # ----------------------------------------------------------------------------
@@ -2894,7 +2914,7 @@ function __AGY_ZH_WRAP_NATIVE__(api) {{
 
 def patch_ctx_menu(path, report):
     """给 preload 挂上原生右键菜单翻译钩子（幂等）"""
-    c = open(path, encoding='utf-8').read()
+    c = Path(path).read_text(encoding='utf-8')
     c = strip_block(c, CTX_START, CTX_END)
     if CTX_HOOKED_EXPOSE in c:
         report.append(("已生效", "preload.js 原生右键菜单挂钩", True))
@@ -2913,7 +2933,7 @@ def patch_ctx_menu(path, report):
         # 2.31.x 及更早没有 isRemoteWindow 分支，属正常
         report.append(("跳过", "preload.js 远程窗口右键菜单挂钩（当前版本无远程窗口）", True))
     c = c.rstrip("\n") + "\n" + build_ctxmenu_block()
-    open(path, 'w', encoding='utf-8', newline='').write(c)
+    Path(path).write_bytes(c.encode('utf-8'))
 
 
 
@@ -2942,10 +2962,10 @@ def patch_all(extract_dir, engine_code, data, report, original_sha=None):
     modified = []
 
     def rd(p):
-        return open(p, encoding='utf-8').read()
+        return Path(p).read_text(encoding='utf-8')
 
     def wr(p, s):
-        open(p, 'w', encoding='utf-8', newline='').write(s)
+        Path(p).write_bytes(s.encode('utf-8'))
         # 同一个文件可能被注入多次（menu.js 挂钩 + 子菜单 + 更新菜单；tray.js 挂钩 + 注入），
         # 这里去重：对外报的应该是「被改动的文件数」，不是「写盘次数」。
         if p not in modified:
@@ -4001,7 +4021,7 @@ def restore_language_server(resources_dir):
 
 def get_asar_version(extract_dir):
     try:
-        pkg = json.load(open(os.path.join(extract_dir, "package.json"), encoding='utf-8'))
+        pkg = json.loads(Path(extract_dir, "package.json").read_text(encoding="utf-8"))
         return pkg.get("version", "?")
     except Exception:
         return "?"
@@ -4055,43 +4075,62 @@ PLUGIN_UI_SUFFIX = ".agyzhbak"
 PLUGIN_UI_TMP = ".agyzh.tmp"
 
 
-def _plugin_atomic_write_text(path, text):
+def _plugin_inputs_unchanged(expected):
+    # None 表示初次检查时尚不存在。不能覆盖等待期间新出现的备份或记录。
+    return all(_plugin_record_digest(path) == digest for path, digest in expected.items())
+
+
+def _plugin_atomic_write_text(path, text, expected=None):
     """同目录写临时文件再 os.replace，避免中途失败留下半截文件。
 
     插件文件一旦被截断，插件面板会直接白屏，所以这里必须原子。
     """
-    tmp = path + PLUGIN_UI_TMP
+    tmp = None
     try:
-        with open(tmp, "w", encoding="utf-8", newline="") as f:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", newline="",
+                                         dir=os.path.dirname(path), suffix=PLUGIN_UI_TMP,
+                                         delete=False) as f:
+            tmp = f.name
             f.write(text)
             f.flush()
             try:
                 os.fsync(f.fileno())
             except OSError:
                 pass
+        if os.path.isfile(path) and not IS_WIN:
+            shutil.copymode(path, tmp)
+        if _sha256_file(tmp) != hashlib.sha256(text.encode("utf-8")).hexdigest():
+            raise OSError("插件临时文件写入不完整")
+        if expected and not _plugin_inputs_unchanged(expected):
+            raise OSError("插件原件、备份或记录有变化")
         os.replace(tmp, path)
         return True
     except OSError:
         try:
-            if os.path.exists(tmp):
+            if tmp and os.path.exists(tmp):
                 os.remove(tmp)
         except OSError:
             pass
         return False
 
 
-def _plugin_atomic_backup(src, bak):
-    """先复制到临时文件并校验大小，再原子改名为备份。"""
-    tmp = bak + PLUGIN_UI_TMP
+def _plugin_atomic_backup(src, bak, expected=None):
+    """独立创建同目录临时文件，逐字节校验后再改名为备份。"""
+    tmp = None
     try:
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(bak), suffix=PLUGIN_UI_TMP,
+                                         delete=False) as f:
+            tmp = f.name
         shutil.copy2(src, tmp)
-        if os.path.getsize(tmp) != os.path.getsize(src):
-            raise OSError("备份大小与源文件不一致")
+        if _sha256_file(tmp) != _sha256_file(src):
+            raise OSError("备份与源文件不一致")
+        if expected and not _plugin_inputs_unchanged(expected):
+            raise OSError("插件备份期间原件或记录发生变化")
         os.replace(tmp, bak)
         return True
     except OSError:
         try:
-            if os.path.exists(tmp):
+            if tmp and os.path.exists(tmp):
                 os.remove(tmp)
         except OSError:
             pass
@@ -4172,14 +4211,18 @@ def _plugin_pair(path, bak, meta, rows):
             state = json.load(f)
         if not isinstance(state, dict) or state.get("original") != sha:
             return "conflict", raw, cur
-        if state.get("translated") == cur:
+        # 更新写入被中断时，已确认的旧译文和待写入的新译文都可由同一原件还原。
+        if state.get("translated") == cur or state.get("previousTranslated") == cur:
             return "ours", original, cur
     else:
         # 旧版按文本模式读入，CRLF 会变成 LF。
         text = original.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
-        replay, hits = _plugin_render(text, rows)
-        if hits and replay.encode("utf-8") == raw:
-            return "ours", original, cur
+        # 没有校验记录的旧版只使用当时已有的规则。必须完整重现当前文件才能还原。
+        legacy = [row for row in rows if not row.get("since")]
+        for version_rows in ([rows, legacy] if len(legacy) != len(rows) else [rows]):
+            replay, hits = _plugin_render(text, version_rows)
+            if hits and replay.encode("utf-8") == raw:
+                return "ours", original, cur
     return "changed", raw, cur
 
 
@@ -4196,6 +4239,8 @@ def patch_plugin_ui(data, report, roots=None):
     total = files = failures = 0
     for path, bak, meta, rows in _plugin_files(roots, patches):
         try:
+            prior_meta = _plugin_record_digest(meta)
+            prior_bak = _plugin_record_digest(bak)
             state, src, cur = _plugin_pair(path, bak, meta, rows)
             raw = src.decode("utf-8")
             if state == "conflict":
@@ -4213,35 +4258,38 @@ def patch_plugin_ui(data, report, roots=None):
                                         input=out.encode("utf-8"), capture_output=True, timeout=30)
                 if result.returncode:
                     raise ValueError("脚本语法检查失败")
-            if _sha256_file(path) != cur:
+            before = {path: cur, bak: prior_bak, meta: prior_meta}
+            if not _plugin_inputs_unchanged(before):
                 raise ValueError("插件正在更新")
             if state == "changed":
                 # 保留上一版备份，不把它写回新版插件。先归档再刷新。
-                saved = bak + "." + _sha256_file(bak)
+                saved = bak + "." + prior_bak
                 if not os.path.exists(saved):
                     with open(bak, "rb") as f, open(saved, "xb") as dst:
                         shutil.copyfileobj(f, dst)
-                if os.path.islink(saved) or _sha256_file(saved) != _sha256_file(bak):
+                if os.path.islink(saved) or _sha256_file(saved) != prior_bak:
                     raise ValueError("旧备份归档校验失败")
-            if state in ("new", "changed") and not _plugin_atomic_backup(path, bak):
+            if state in ("new", "changed") and not _plugin_atomic_backup(path, bak, before):
                 raise OSError("无法备份插件")
             original = hashlib.sha256(src).hexdigest()
             if _sha256_file(bak) != original or _sha256_file(path) != cur:
                 raise ValueError("备份或原件已变化")
-            record = json.dumps({"original": original, "translated": new_sha})
-            previous = None
-            if os.path.isfile(meta):
-                with open(meta, encoding="utf-8") as fd:
-                    previous = fd.read()
-            if not _plugin_atomic_write_text(meta, record):
-                raise OSError("无法保存校验记录")
-            if _sha256_file(path) != cur or not _plugin_atomic_write_text(path, out):
-                if state == "ours":
-                    if previous is None:
-                        os.remove(meta)
-                    else:
-                        _plugin_atomic_write_text(meta, previous)
-                raise OSError("原件发生变化或写入失败")
+            # 先登记两端，再换文件。若在两次替换之间退出，仍可验证并还原旧译文。
+            final = {"original": original, "translated": new_sha}
+            pending = dict(final)
+            if state == "ours":
+                pending["previousTranslated"] = cur
+            record = json.dumps(pending)
+            before[bak] = original
+            if not _plugin_atomic_write_text(meta, record, before):
+                raise OSError("插件或备份已变化，或无法保存校验记录")
+            expected = {path: cur, bak: original, meta: hashlib.sha256(record.encode("utf-8")).hexdigest()}
+            if not _plugin_atomic_write_text(path, out, expected):
+                raise OSError("插件原件、备份或校验记录发生变化，或写入失败")
+            if state == "ours":
+                expected[path] = new_sha
+                if not _plugin_atomic_write_text(meta, json.dumps(final), expected):
+                    report.append(("提示", f"插件 {os.path.basename(path)}：未能清理过渡记录，请检查插件状态", False))
             files += 1
             total += hits
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
@@ -4253,6 +4301,10 @@ def patch_plugin_ui(data, report, roots=None):
     return files
 
 
+def _plugin_record_digest(meta):
+    return _sha256_file(meta) if os.path.lexists(meta) else None
+
+
 def restore_plugin_ui(report, roots=None):
     roots = plugin_asset_roots() if roots is None else roots
     if not roots:
@@ -4262,6 +4314,7 @@ def restore_plugin_ui(report, roots=None):
         if not os.path.isfile(bak):
             continue
         try:
+            record = _plugin_record_digest(meta)
             state, src, cur = _plugin_pair(path, bak, meta, rows)
             if state == "clean":
                 continue
@@ -4270,8 +4323,9 @@ def restore_plugin_ui(report, roots=None):
                 raise ValueError("文件已更新、被编辑或备份不匹配，未覆盖")
             for attempt in range(3):
                 try:
-                    if _sha256_file(path) != cur or _sha256_file(bak) != hashlib.sha256(src).hexdigest():
-                        raise ValueError("文件或备份已变化")
+                    if (_sha256_file(path) != cur or _sha256_file(bak) != hashlib.sha256(src).hexdigest()
+                            or _plugin_record_digest(meta) != record):
+                        raise ValueError("文件、备份或校验记录已变化")
                     os.replace(bak, path)
                     break
                 except OSError:
@@ -4279,7 +4333,7 @@ def restore_plugin_ui(report, roots=None):
                         raise
                     time.sleep(0.3)
             restored += 1
-            if os.path.isfile(meta):
+            if record is not None and _plugin_record_digest(meta) == record:
                 os.remove(meta)
         except (OSError, ValueError) as exc:
             msg = f"插件 {os.path.basename(path)}：{_scrub_identity(str(exc))}"
@@ -4309,6 +4363,44 @@ def plugin_ui_state(conflicts=None):
 
 
 
+def _validate_translation_data(data):
+    """在操作安装目录之前，检查引擎、主包和插件会读取的词典结构。"""
+    if not isinstance(data, dict):
+        raise ValueError
+    for name in ("exact", "menuMap", "core", "prefix"):
+        words = data.get(name, {})
+        if not isinstance(words, dict) or (name in ("exact", "menuMap") and not words):
+            raise ValueError
+        if any(not key or not isinstance(value, str) for key, value in words.items()):
+            raise ValueError
+    for name in ("mentionCategories", "exempt"):
+        items = data.get(name, [])
+        if not isinstance(items, list) or not all(isinstance(x, str) for x in items):
+            raise ValueError
+    if not isinstance(data.get("regex"), list):
+        raise ValueError
+    for row in data["regex"]:
+        if (not isinstance(row, dict) or not isinstance(row.get("pattern"), str)
+                or not row["pattern"] or not isinstance(row.get("replacement"), str)
+                or not isinstance(row.get("contains", ""), str)):
+            raise ValueError
+    for section, source, target in (("staticPatches", "find", "replace"), ("pluginPatches", "f", "r")):
+        files = data.get(section, {})
+        if not isinstance(files, dict):
+            raise ValueError
+        for path, rows in files.items():
+            if (not isinstance(rows, list) or any(x in ("", ".", "..") or ":" in x or "\\" in x
+                                                  or "\x00" in x for x in path.split("/"))):
+                raise ValueError
+            for entry in rows:
+                if not isinstance(entry, dict) or not isinstance(entry.get("alt", []), list):
+                    raise ValueError
+                for pair in [entry] + entry.get("alt", []):
+                    if (not isinstance(pair, dict) or not isinstance(pair.get(source), str)
+                            or not pair[source] or not isinstance(pair.get(target), str)):
+                        raise ValueError
+
+
 def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     asar = os.path.join(resources, "app.asar")
     if not os.path.isfile(asar):
@@ -4326,7 +4418,13 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     data_text = load_asset_text("zh_data.json", DATA_PATH)
     if not data_text:
         die(f"缺少词典文件：{DATA_PATH}")
-    data = json.loads(data_text)
+    if engine_code.count("/*__AGY_ZH_DATA__*/ {}") != 1:
+        die("引擎缺少唯一的词典插入位置。请重新解压同一版本的完整汉化包。", log=False)
+    try:
+        data = json.loads(data_text)
+        _validate_translation_data(data)
+    except ValueError:
+        die("词典格式错误或缺少翻译数据。请核对 zh_data.json。", log=False)
     log(f"词典装载：主词典 {len(data.get('exact', {}))} 条 / 正则 {len(data.get('regex', []))} 条 "
         f"/ 菜单 {len(data.get('menuMap', {}))} 条", ok=True)
 
@@ -4386,7 +4484,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     log(f"检测到 Antigravity 版本：v{ver}", ok=True)
     # 身份守卫：确认这是 Antigravity 的程序包（防止 --path 指错目录误伤其他软件）
     try:
-        pkg = json.load(open(os.path.join(extract_dir, "package.json"), encoding='utf-8'))
+        pkg = json.loads(Path(extract_dir, "package.json").read_text(encoding="utf-8"))
         pkg_name = (pkg.get("name") or pkg.get("productName") or "").strip().lower()
     except Exception:
         pkg_name = ""
@@ -4467,9 +4565,9 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
         + (f"（外部目录模式：{unpack_pattern}）" if unpack_pattern else "（无外部目录）"))
     try:
         executable_paths = _asar_paths_with_flag(ref_asar, "executable")
-        pack_any(npx, extract_dir, temp_asar, unpack_pattern, unpack_prefixes,
-                 force_builtin=len(unpack_prefixes) > 1,
-                 executable_paths=executable_paths, unpacked_paths_exact=official_unpacked)
+        packer = pack_any(npx, extract_dir, temp_asar, unpack_pattern, unpack_prefixes,
+                          force_builtin=len(unpack_prefixes) > 1,
+                          executable_paths=executable_paths, unpacked_paths_exact=official_unpacked)
     except AsarToolError as e:
         cleanup_temp(resources, work)
         die(f"打包失败，已中止（原 app.asar 未被修改）。\n  {e}")
@@ -4479,6 +4577,8 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
 
     # 6b. 外置清单和可执行标记须与参照包一致。
     try:
+        # 后面做回读、语法检查及被占用时的重试。每次替换前确认仍是这一份。
+        staged_sha = _sha256_file(temp_asar)
         new_unpacked = get_unpacked_set(temp_asar)
         if _asar_paths_with_flag(temp_asar, "executable") != executable_paths:
             cleanup_temp(resources, work)
@@ -4499,7 +4599,6 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
 
     # 7. 部署前回读检查：解包临时产物，验证标记与语法
     verify_dir = os.path.join(work, "v")
-    extract_any(npx, temp_asar, verify_dir, quiet=True)
     marker_checks = [
         (os.path.join(verify_dir, "dist", "preload.js"), ENGINE_START),
         # 右键菜单块与引擎同在一个 preload.js，之前只查了引擎标记，
@@ -4508,8 +4607,24 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
         (os.path.join(verify_dir, "dist", "menu.js"), MENU_START),
         (os.path.join(verify_dir, "dist", "tray.js"), TRAY_START),
     ]
+    # 内置打包已用 asar_verify_archive 逐文件比对源文件、包内数据与外置副本。
+    # 再读一遍包内完整性记录，但只将下一步做标记与语法复检的文件写到磁盘。
+    # npx 未走上述校验，保留它原有的完整解包流程。
+    if packer == "builtin":
+        needed = {os.path.relpath(p, verify_dir).replace(os.sep, "/") for p, _ in marker_checks}
+        try:
+            if _app_identity(temp_asar) != version:
+                raise ValueError("版本不匹配")
+            count, skipped, links = asar_extract_py(temp_asar, verify_dir, only_files=needed)
+            if count != len(needed) or skipped or links:
+                raise ValueError("待复检文件不完整")
+        except (OSError, ValueError) as exc:
+            cleanup_temp(resources, work)
+            die(f"部署前回读失败，未替换主包。{exc}", log=False)
+    else:
+        extract_any(npx, temp_asar, verify_dir, quiet=True)
     missing = [p for p, mk in marker_checks
-               if not os.path.isfile(p) or mk not in open(p, encoding='utf-8', errors='replace').read()]
+               if not os.path.isfile(p) or mk not in Path(p).read_text(encoding='utf-8', errors='replace')]
     if missing:
         cleanup_temp(resources, work)
         die(f"部署前回读检查失败（标记缺失：{missing}），已中止。原文件未被修改。")
@@ -4552,17 +4667,18 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
     except OSError:
         pass
 
-    def verify_deploy_inputs():
+    def verify_deploy_inputs(candidate=temp_asar):
         # 文件被短暂占用时，等待期间可能恰好完成官方更新。
         try:
             unchanged = (_sha256_file(asar) == source_sha and _sha256_file(bak) == backup_sha)
             if unchanged:
                 _verify_resources(asar, version, manifest, original)
+                unchanged = _sha256_file(candidate) == staged_sha
         except (OSError, ValueError):
             unchanged = False
         if not unchanged:
             cleanup_temp(resources, work)
-            die("无法确认主包、备份和外置文件仍与开始时一致，已停止。请等更新完成并解除占用后重试。", log=False)
+            die("无法确认主包、临时包、备份和外置文件仍与检查时一致，已停止。请等更新完成并解除占用后重试。", log=False)
     replaced = False
     try:
         # Windows：杀进程之后文件仍可能被 Defender / 搜索索引短暂占用，
@@ -4581,7 +4697,7 @@ def cmd_apply(resources, npx, auto_yes=False, no_kill=False):
                     if os.access(resources, os.W_OK):
                         local_tmp = os.path.join(resources, f"app.asar.agyzh.{os.getpid()}.tmp")
                         shutil.copy2(temp_asar, local_tmp)
-                        verify_deploy_inputs()
+                        verify_deploy_inputs(local_tmp)
                         os.replace(local_tmp, asar)
                         replaced = True
                         break

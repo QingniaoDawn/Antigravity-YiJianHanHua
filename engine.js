@@ -1,5 +1,5 @@
 // =============================================================================
-// Antigravity 一键汉化引擎 v1.14
+// Antigravity 一键汉化引擎 v1.15.4
 // 设计要点：
 //   - 纯 Web API（无 require/network），preload 沙箱环境可用
 //   - 多级瀑布翻译管道 + O(1) 缓存
@@ -21,12 +21,35 @@
     var PREFIX_RULES = DATA.prefix || {};
     var CORE = DATA.core || {};
     var REGEX_RULES = [];
+    // verbatim 规则中的捕获值是原始路径、应用名、编号等，不进行日期、时长或键名转换。
+    var literalRules = new Map();
+    var literalCount = 0;
+    // 短操作词只用于按钮等控件。宽泛的动态文案优先让旧版完整句式匹配。
+    var controlRules = new Map(), fallbackRules = new Map();
     var EXEMPT = DATA.exempt || [];
     var MENTION_CATEGORIES = new Set();
     var i, k;
     for (i = 0; i < (DATA.regex || []).length; i++) {
         try {
-            REGEX_RULES.push({ re: new RegExp(DATA.regex[i].pattern), rp: DATA.regex[i].replacement });
+            var spec = DATA.regex[i];
+            var rule = { re: new RegExp(spec.pattern), rp: spec.replacement, contains: spec.contains, shortcut: spec.shortcut };
+            if (spec.verbatim) {
+                // 只给首字符确定的规则建索引，通用组最后匹配。
+                var initial = /^\^([a-zA-Z])/.exec(spec.pattern);
+                var group = initial ? initial[1] : '';
+                var target = spec.control ? controlRules : spec.fallback ? fallbackRules : literalRules;
+                if (!target.has(group)) target.set(group, []);
+                target.get(group).push(rule);
+                literalCount++;
+            } else {
+                // 仅过滤能证明首字母固定的规则，含分支、可选首字母的规则留在通用组。
+                var fixed = /^\^([a-zA-Z])(?![?*{])/.exec(spec.pattern);
+                rule.initial = fixed && !spec.pattern.includes('|') ? fixed[1] : '';
+                // 仅对必需的数字捕获组分组，可能为空或有其他分支的规则不动。
+                if (spec.pattern.startsWith('^(\\d+)') && !/[?*{]/.test(spec.pattern[6]) &&
+                    !spec.pattern.includes('|')) rule.initial = '0';
+                REGEX_RULES.push(rule);
+            }
         } catch (e) { /* 单条非法不拖垮引擎 */ }
     }
     var rawCats = DATA.mentionCategories || [];
@@ -38,11 +61,19 @@
     });
 
     // ---------------- 2. 查找索引（预构建，全部 O(1)） ----------------
+    // 英文动作词开头的历史混合译文再次扫描时，不要误作新的控件。
+    var mixedOutputs = new Set();
     var lowerDict = new Map();
     var normDict = new Map();
     function normalizeSpace(s) { return s.replace(/\s+/g, ' '); }
     for (k in DICT) {
         var lk = k.toLowerCase();
+        if (controlRules.has(DICT[k][0]) && /[\u4e00-\u9fff]/.test(DICT[k])) mixedOutputs.add(DICT[k]);
+        // 部分界面把链接、名称拆到独立节点，前后空格由 translateString 保留。
+        // 只为带边缘空白的旧词条补别名，显式的整词仍然优先。
+        if (k !== k.trim() && k.trim() && !DICT[k.trim()]) {
+            DICT[k.trim()] = DICT[k].trim();
+        }
         if (!lowerDict.has(lk)) lowerDict.set(lk, DICT[k]);
         var nk = normalizeSpace(lk);
         if (!normDict.has(nk)) normDict.set(nk, DICT[k]);
@@ -138,7 +169,55 @@
     var PUNCT_MAP = { '.': '。', ',': '，', ';': '；', ':': '：', '?': '？', '!': '！' };
 
     // ---------------- 3. 翻译管道（多级瀑布，逐级短路） ----------------
-    function translateString(text) {
+    function matchLiteralGroup(t, group, index) {
+        var rows = (index || literalRules).get(group);
+        if (rows) for (var j = 0; j < rows.length; j++) {
+            if (rows[j].contains && !t.includes(rows[j].contains)) continue;
+            if (rows[j].re.test(t)) {
+                var out = t.replace(rows[j].re, rows[j].rp);
+                return rows[j].shortcut ? fixMacKeys(out) : out;
+            }
+        }
+    }
+
+    var fileActions = {
+        Open: '打开', View: '查看', Remove: '移除', Cancel: '取消', Preview: '预览',
+        Download: '下载', Editing: '正在编辑', Reading: '正在读取', Uploading: '正在上传',
+        Before: '更改前', After: '更改后', 'Artifact image': '产物图片',
+        'Image:': '图片：', 'Chrome:': 'Chrome:'
+    };
+    function literalTranslation(t) {
+        if (DICT[t] || t.length > 2048 || !literalCount) return;
+        for (var j = 0; j < EXEMPT.length; j++) if (t.indexOf(EXEMPT[j]) !== -1) return;
+        // 保存提示中的字段来自客户端表单校验，未知字段保留原文。
+        if (t.startsWith('Required to save: ')) {
+            var fields = t.slice('Required to save: '.length).split(', ');
+            return '保存所需：' + fields.map(function (field) {
+                return /^(?:title|name|unique title|unique name|trigger|project|model|time)$/.test(field)
+                    ? lowerDict.get(field) || field : field;
+            }).join('、');
+        }
+        var direct = matchLiteralGroup(t, t[0]) || matchLiteralGroup(t, '');
+        if (direct) return direct;
+        // 文件名中的月份、时长、空格、扩展名及快捷键样式均按原文显示。
+        var file = /^(Open|View|Remove|Cancel|Preview|Download|Editing|Reading|Uploading|Before|After|Artifact image|Image:|Chrome:) ((?:https?:\/\/\S+|.{1,768}\.[a-zA-Z0-9]{1,16}))$/.exec(t);
+        if (file) return fileActions[file[1]] + ' ' + file[2];
+    }
+
+    function secondaryTranslation(t, index) {
+        if (t.length > 2048 || !index.size || mixedOutputs.has(t)) return;
+        return matchLiteralGroup(t, t[0], index) ||
+            (CJK_RE.test(t) ? undefined : matchLiteralGroup(t, '', index));
+    }
+
+    function translateControl(text, element) {
+        // 只有短操作句的外层控件可使用这些规则。与普通文本分开缓存。
+        var control = !!(element && controlRules.size && text.includes(' ') && !DICT[text] &&
+            element.closest('button,[role="button"],[role="menuitem"],[role="option"],[role="switch"]'));
+        return translateString(text, control);
+    }
+
+    function translateString(text, control) {
         if (!text || typeof text !== 'string') return text;
         var trimmed = text.trim();
         if (!trimmed) return text;
@@ -146,10 +225,28 @@
         if (pm !== undefined) return text.replace(trimmed, pm);
         if (!LETTER_RE.test(trimmed)) return text; // 纯中文/数字/标点：零开销返回（收敛关键）
 
-        var hit = cacheGet(trimmed);
+        // 这些是词典自身的输出。重复扫描时不再把 Token 当作登录令牌。
+        if (trimmed === 'Token (' || trimmed === 'Token)' || trimmed === 'Tokens：') return text;
+        // Array.map 等调用方传入的第二参数可能是数字，只有显式 true 才是控件。
+        var ck = control === true ? 'C\u0001' + trimmed : trimmed;
+        var hit = cacheGet(ck);
         if (hit !== undefined) return text.replace(trimmed, function () { return hit; });
 
+        var literal = literalTranslation(trimmed);
+        if (literal !== undefined) {
+            cachePut(ck, literal);
+            return text.replace(trimmed, function () { return literal; });
+        }
         var out = pipeline(trimmed);
+        if (out === undefined) {
+            var dynamic = secondaryTranslation(trimmed, fallbackRules);
+            if (dynamic === undefined && control === true) dynamic = secondaryTranslation(trimmed, controlRules);
+            if (dynamic !== undefined) {
+                cachePut(ck, dynamic);
+                return text.replace(trimmed, function () { return dynamic; });
+            }
+            out = translateCore(trimmed);
+        }
         // 恒等短路：词典根本没翻译这条文本时，**绝不能**再做日期/时长归一化。
         // 2.34.0 之前这里无条件跑 normalizeDurations，于是模型正文里任何含中文的
         // 句子都会被改写（「1M → 1分」「$5M → $5分」）。归一化只服务于我们自己的
@@ -160,13 +257,13 @@
         // 去掉它会变成 Mac 上少改一处键名，属于无意的行为回退。
         if (out === trimmed) {
             var same = fixMacKeys(out);
-            cachePut(trimmed, same);
+            cachePut(ck, same);
             return same === out ? text : text.replace(trimmed, function () { return same; });
         }
         out = normalizeDates(out);
         out = normalizeDurations(out);
         out = fixMacKeys(out);
-        cachePut(trimmed, out);
+        cachePut(ck, out);
         // 用函数形式回填：译文里若含 $& / $1 等字符，字符串替换会被当成占位符
         return text.replace(trimmed, function () { return out; });
     }
@@ -185,7 +282,14 @@
         var ck = LABEL_CACHE_PREFIX + trimmed;
         var hit = cacheGet(ck);
         if (hit !== undefined) return text.replace(trimmed, function () { return hit; });
-        var out = normalizeDates(pipeline(trimmed, true));
+        // 原生菜单可能重复经过翻译。未命中时保留名称中的日期，与正文管道一致。
+        var out = literalTranslation(trimmed);
+        if (out === undefined) {
+            out = pipeline(trimmed);
+            if (out === undefined) out = secondaryTranslation(trimmed, fallbackRules) ||
+                secondaryTranslation(trimmed, controlRules) || trimmed;
+            else if (out !== trimmed) out = normalizeDates(out);
+        }
         cachePut(ck, out);
         return text.replace(trimmed, function () { return out; });
     }
@@ -239,7 +343,19 @@
         return out;
     }
 
-    function pipeline(t, strict) {
+    // 每种开头只筛选一次，保留原先通用规则和专用规则的相对顺序。
+    var regularGroups = new Map();
+    function regularRulesFor(t) {
+        var key = /^[a-zA-Z]/.test(t) ? t[0] : /^[0-9]/.test(t) ? '0' : '';
+        if (!regularGroups.has(key)) {
+            regularGroups.set(key, REGEX_RULES.filter(function (rule) {
+                return !rule.initial || rule.initial === key;
+            }));
+        }
+        return regularGroups.get(key);
+    }
+
+    function pipeline(t) {
         var j;
         // 0. 豁免清单（高频时钟等动态文本，翻译反而添乱）
         for (j = 0; j < EXEMPT.length; j++) {
@@ -248,8 +364,10 @@
         // 1. 精确匹配
         if (DICT[t]) return DICT[t];
         // 2. 正则动态规则（锚定 ^$，处理计数/时间等动态文本）
-        for (j = 0; j < REGEX_RULES.length; j++) {
-            var r = REGEX_RULES[j];
+        var rules = regularRulesFor(t);
+        for (j = 0; j < rules.length; j++) {
+            var r = rules[j];
+            if (r.contains && !t.includes(r.contains)) continue;
             if (r.re.test(t)) {
                 var rt = t.replace(r.re, r.rp);
                 if (rt !== t) return rt;
@@ -277,10 +395,12 @@
                 }
             }
         }
-        // 7. 核心词分词（仅 ≤3 词的短文本且不含中文，宁缺毋滥）
-        //    strict=true 时整级跳过：原生菜单标签必须是整句精确译文，
-        //    逐词替换会产出「复制 Trajectory ID」这种中英混杂的菜单项。
-        if (!strict && !CJK_RE.test(t) && CORE_UNION) {
+        return undefined;
+    }
+
+    function translateCore(t) {
+        // 仅用于非菜单的短文本，完整动态句及控件名称已在上层处理。
+        if (!CJK_RE.test(t) && CORE_UNION) {
             var words = t.split(/\s+/);
             if (words.length <= 3) {
                 // 技术串保护：无空格且含 URL / 路径 / 标识符特征字符时，放弃逐词替换。
@@ -338,10 +458,52 @@
     var EDITABLE_TITLE_SEL = 'span.truncate.inline-block';
 
     var CONTENT_SEL = [
+        // 授权值、命令、名称与路径来自应用或用户。保留相邻操作按钮和字段标签。
+        '[data-testid="permission-mcp-server-header"]',
+        '[data-testid="permission-app-header"]',
+        '[data-testid="permission-trigger-command"] .font-mono',
+        '[data-testid="declared-permissions-arg"][data-arg-key] > label',
+        '[data-testid="declared-permissions-arg"] .truncate[title]:not([title=""])',
+        // 电脑操作确认框的 dd 是收件人、控件名称、窗口名、站点或即将发送的原文。
+        '[data-testid="computer-confirmation-card"] dl dd',
+        '[data-testid="permission-download-details"] dd',
+        '[data-testid="permission-upload-details"] dd > span.break-all.font-sans',
+        '[data-testid="permission-upload-details"] dd:not(:first-of-type):last-of-type',
+        '[data-testid="workspace-trust-folder"]',
+        '[data-testid="webview-download-filename"]',
+        '[data-testid="voice-picker-name"]',
+        '[data-testid="user-message-document-chip"]',
+        '[data-testid="side-question-tab-header-name"]',
+        // 2.42 的文件名可拆成多个 span。标题、路径、设备名及命令参数保持原样。
+        '[data-testid="permission-upload-file-label"]',
+        '[data-testid="permission-upload-file-stem"]',
+        '[data-testid="permission-upload-file-tail"]',
+        '[data-testid="permission-upload-file-path"]',
+        '[data-testid="computer-app-policy-path"][dir="ltr"]',
+        '[data-testid="computer-app-policy-path"] bdi',
+        '[data-plugin-name] .text-compact.truncate',
+        '[data-testid="computer-app-policy"] > span:first-child .truncate',
+        '[data-testid="computer-live-window-tab"] .truncate',
+        '[data-testid="computer-subagent-app-group-toggle"] span[id$="-label"]',
+        '[data-testid="configure-branches-folder-label"]',
+        '[data-testid="custom-mcp-server-url-readonly"]',
+        '[data-testid="live-browser-ime-preedit"]',
+        '[data-testid="chat-automation-card-open"]',
+        '[data-testid="automation-raw-args-text"]',
+        '[data-testid="automation-command-text"]',
+        '[data-testid="rc-pairing-code"]',
+        '[data-testid^="rc-device-row-"] span.truncate.font-medium',
+        '[data-testid="markdown-table-modal-scroll"]',
+        '[data-testid="plugin-hooks-caution-list"] .font-mono',
+        '[data-code],[data-language],[data-line],[data-line-number]',
         // 只隔离文件数据区，保留查看器外层的筛选、清除等界面控件。
         '[data-testid="csv-scroll-viewport"]',
         '[data-testid="file-title-name"]',
         '[data-testid="markdown-frontmatter"]',
+        // 2.42 的 Markdown 也能独立渲染。通知、新手引导和表格弹窗外框有界面文案，
+        // 表格正文由上面的 markdown-table-modal-scroll 单独保护。保留旧内容区域优先级。
+        '[data-markdown-root]:not([data-testid="markdown-table-modal"])' +
+            ':not([data-testid="toast-notification"] *):not([data-testid="nux-card"] *)',
         '[data-markdown-scope] [data-markdown-root]',
         '[data-testid="notebook-viewer"] [data-markdown-root]',
         '[data-testid="artifact-view"] [data-markdown-root]',
@@ -422,7 +584,7 @@
     function shouldSkipNode(node) {
         if (!node) return true;
         var element = node.nodeType === 3 ? node.parentElement : node;
-        if (!element) return false;
+        if (!element) return protectedHost(node);
 
         var cached = skipCache.get(element);
         if (cached !== undefined) return cached;
@@ -432,7 +594,14 @@
         return verdict;
     }
 
+    // closest() 不跨 Shadow DOM。独立组件需要继承宿主所在区域的保护。
+    function protectedHost(node) {
+        var root = node.getRootNode && node.getRootNode();
+        return !!(root && root.nodeType === 11 && root.host && shouldSkipNode(root.host));
+    }
+
     function judgeElement(element) {
+        if (protectedHost(element)) return true;
         // 0. 自定义禁区属性（页面可用 data-ag-localization-skip="true" 声明某区域永不翻译）
         if (element.hasAttribute && element.hasAttribute('data-ag-localization-skip')) return true;
 
@@ -475,12 +644,6 @@
         }
         if (element.tagName === 'PRE') return true;
 
-        // 6. 代码标记属性
-        if (element.getAttribute) {
-            if (element.getAttribute('data-language') || element.getAttribute('data-code') ||
-                element.getAttribute('data-line') || element.getAttribute('data-line-number')) return true;
-        }
-
         // 7. 向上递归检查祖先（对话内容/代码编辑器/输入区容器）
         var cur = element;
         while (cur && cur !== document.body) {
@@ -495,7 +658,8 @@
                 if (cur.getAttribute('data-message-id')) return true;
                 // 用户消息气泡（data-testid 形态，物理隔离方案）
                 if (cur.getAttribute('data-testid') === 'user-input-step') return true;
-                if (cur.getAttribute('data-ag-localization-skip')) return true;
+                if (cur.hasAttribute('data-ag-localization-skip') ||
+                    cur.getAttribute('data-lexical-editor') === 'true') return true;
                 var tid = cur.getAttribute('data-testid');
                 if (tid === 'thinking-collapsible-content' || tid === 'thought-content' ||
                     tid === 'thinking-content' || tid === 'thought-box') return true;
@@ -517,7 +681,15 @@
     // 一旦把它翻成「取消」，判断失效，点「取消」反而会提交内容。
     // aria-label 是给读屏软件的标识、不是展示文案，不翻不影响任何可见文字。
     var ATTRS = ['placeholder', 'title', 'data-tooltip', 'data-placeholder'];
-    var translatedNodes = new WeakSet();
+    // 只记住节点还在显示的值。移出页面或观察暂停期间的改写没有变更通知。
+    var translatedNodes = new WeakMap();
+
+    function isForkSource(button) {
+        if (!button || button.tagName !== 'BUTTON' || !button.matches('.inline-flex.shrink[title]')) return false;
+        var label = button.previousElementSibling;
+        return !!label && label.matches('span.shrink-0.select-none') &&
+            /^(?:Forked from|派生自)$/.test(label.textContent.trim());
+    }
 
     // 属性提示文案翻译：placeholder/title/data-tooltip 是纯展示内容，
     // 先排除正文和代码，保留输入框占位提示（ATTRS 不含 value/aria-label）
@@ -526,20 +698,38 @@
         // 大多数元素没有提示属性，无需在长对话里逐个向上查找容器。
         var first = 0;
         while (first < ATTRS.length && !node.hasAttribute(ATTRS[first])) first++;
-        if (first === ATTRS.length) return;
+        if (first === ATTRS.length || protectedHost(node)) return;
         // 对话正文里的属性（链接 title、图片 alt 等）属于内容，同样不碰
-        if (inContentRoot(node)) return;
+        if (inContentRoot(node)) {
+            if (node.matches(markdownButtons)) translateMarkdownControl(node);
+            return;
+        }
+        if (node.matches('[data-testid="computer-live-window-tab"],[data-testid="permission-trigger-command"],' +
+            '[data-testid="project-selector-item"][data-project-name] span.truncate[title]')) return;
         if (node.closest && node.closest('[data-ag-localization-skip],pre,code,.cursor-edit,' +
             '.monaco-editor,.cm-editor,[data-testid="thinking-collapsible-content"],' +
             '[data-testid="thought-content"],[data-testid="thinking-content"],[data-testid="thought-box"]')) return;
+        // 派生对话按钮的提示和按钮本身包含同一个会话标题，仅翻译外面的操作词。
+        if (isForkSource(node)) {
+            var title = node.getAttribute('title');
+            if (title === 'Open Original conversation') node.setAttribute('title', '打开原对话');
+            else if (title.startsWith('Open ')) node.setAttribute('title', '打开 ' + title.slice(5));
+            return;
+        }
+        // 首次扫描遇到正文会整棵跳过。观察器随后可能只收到子节点的 title，
+        // 同样要按所在区域判断，输入框的占位说明仍可翻译。
+        var protectHint = (node.hasAttribute('title') || node.hasAttribute('data-tooltip')) &&
+            node.tagName !== 'INPUT' && node.tagName !== 'TEXTAREA' && shouldSkipNode(node);
         for (var a = first; a < ATTRS.length; a++) {
             var attr = ATTRS[a];
+            if (attr === 'title' && node.getAttribute('data-testid') === 'plugin-grant-card') continue;
+            if (protectHint && (attr === 'title' || attr === 'data-tooltip')) continue;
             if (node.hasAttribute(attr)) {
                 var attrVal = node.getAttribute(attr);
                 if (attrVal && LETTER_RE.test(attrVal)) {
                     // 提示文案如果就是某个用户标题（悬停显示完整会话名之类），同样不翻
                     if (knownTitleSet[attrVal.trim()] && inTitleSurface(node)) continue;
-                    var attrOut = translateString(attrVal);
+                    var attrOut = translateControl(attrVal, node);
                     if (attrVal !== attrOut) node.setAttribute(attr, attrOut);
                 }
             }
@@ -558,7 +748,8 @@
     function refreshTextRun(el) {
         var run = textRuns.get(el);
         if (!run || !el.isConnected) return;
-        var changed = run.length !== el.childNodes.length;
+        var changed = run.length + (run.icon ? 1 : 0) !== el.childNodes.length ||
+            (run.icon && (run.icon !== el.lastChild || run.icon.hasChildNodes()));
         for (var i = 0; i < run.length; i++) {
             var part = run[i];
             if (part.node !== el.childNodes[i] || part.node.nodeValue !== part.output) changed = true;
@@ -583,56 +774,159 @@
         }
         var kids = el.childNodes;
         if (!kids || kids.length < 2 || kids.length > 8) return false;
+        var end = kids.length, icon = el.lastChild;
+        if (icon.nodeType === 1 && icon.matches('i,svg') && !icon.hasChildNodes()) end--;
+        if (end < 2) return false;
         var total = '';
-        for (var i = 0; i < kids.length; i++) {
+        for (var i = 0; i < end; i++) {
             if (kids[i].nodeType !== 3) return false;
             total += kids[i].nodeValue || '';
         }
+        // 项目名可能由多个文本片段组成，沿用单节点保护，仍遍历单独的后缀元素。
+        if (el.matches('span.truncate') && isForkSource(el.parentElement)) return false;
+        if (el.matches('span.truncate[title]') &&
+            el.closest('[data-testid="project-selector-item"][data-project-name]')) return false;
         var trimmed = total.trim();
         if (!trimmed || trimmed.length > 140) return false;
         if (trimmed.indexOf(' ') < 0) return false;      // 单词无需整句处理
         if (!LETTER_RE.test(trimmed)) return false;
         if (knownTitleSet[trimmed] && inTitleSurface(el)) return false;
-        var out = translateString(total);
+        var out = translateControl(total, el);
         if (out === total) return false;
         var run = [];
-        for (var j = 0; j < kids.length; j++) {
+        if (end !== kids.length) run.icon = icon;
+        for (var j = 0; j < end; j++) {
             var output = j === 0 ? out : '';
             run.push({ node: kids[j], input: kids[j].nodeValue, output: output });
             if (kids[j].nodeValue !== output) kids[j].nodeValue = output;
-            translatedNodes.add(kids[j]);
+            translatedNodes.set(kids[j], output);
         }
         textRuns.set(el, run);
+        if (run.icon) translateNode(run.icon);
         return true;
+    }
+
+    // 聊天中的卡片和表格按钮位于 Markdown 正文内部。只处理已知控件的固定文案，
+    // 不翻卡片标题、表格内容、代码示例、用户消息或用作操作标识的 aria-label。
+    var markdownControls = {
+        'chat-automation-card-enable': ['Enable'],
+        'markdown-table-expand': ['Expand table'],
+        'markdown-table-menu': ['Table options'],
+        'markdown-table-copy-markdown': ['Copy as Markdown', 'Copied to clipboard'],
+        'markdown-table-width-toggle': ['Maximize Width', 'Minimize Width'],
+        'markdown-table-modal-copy': ['Copy as Markdown', 'Copied to clipboard'],
+        'markdown-table-modal-close': ['Close (Esc)']
+    };
+    var markdownButtons = Object.keys(markdownControls).map(function (id) {
+        return '[data-testid="' + id + '"]';
+    }).join(',');
+    var markdownExcluded = 'pre,code,[data-code],[data-language],[data-line],[data-line-number],' +
+        '[data-ag-localization-skip],[contenteditable],[data-lexical-editor="true"],[role="textbox"],' +
+        '[data-testid="user-input-step"],[data-testid="user-message-content"]';
+    function translateMarkdownControl(el) {
+        if (!el || !el.closest) return;
+        var control = el.closest(markdownButtons);
+        if (!control || !control.closest('[data-markdown-root]') || protectedHost(control) ||
+            control.closest(markdownExcluded)) return;
+        var allowed = markdownControls[control.getAttribute('data-testid')];
+        for (var n = 0; n < ATTRS.length; n++) {
+            var label = control.getAttribute(ATTRS[n]);
+            if (allowed.includes(label)) control.setAttribute(ATTRS[n], translateString(label));
+        }
+        var walk = document.createTreeWalker(control, 4);
+        var text;
+        while ((text = walk.nextNode())) {
+            if (allowed.includes(text.nodeValue.trim()) && !text.parentElement.closest(markdownExcluded)) {
+                var result = translateString(text.nodeValue);
+                if (text.nodeValue !== result) text.nodeValue = result;
+            }
+        }
     }
 
     function translateNode(node) {
         if (!node) return;
         if (node.nodeType === 3) { // 文本节点
-            if (translatedNodes.has(node)) return;
+            if (translatedNodes.get(node) === node.nodeValue) return;
             var original = node.nodeValue;
             if (!original || !original.trim()) return;
             // 用户标题原文出现在标题类容器（标签页/搜索结果/悬浮卡）里时不翻；
             // 其它地方的同名界面词照常翻（避免出现「设置页标题叫 Settings 就不翻了」）
             if (knownTitleSet[original.trim()] && inTitleSurface(node.parentElement)) {
-                translatedNodes.add(node);
+                translatedNodes.set(node, node.nodeValue);
                 return;
             }
-            if (shouldSkipNode(node)) { translatedNodes.add(node); return; }
+            if (shouldSkipNode(node)) {
+                if (node.parentElement && node.parentElement.closest(markdownButtons)) translateMarkdownControl(node.parentElement);
+                translatedNodes.set(node, node.nodeValue);
+                return;
+            }
             // 两个列表里的角色徽标和用户名相邻，不能对同名用户作全局替换。
             var roleBadge = (original === 'Admin' || original === 'Member') &&
                 node.parentElement && node.parentElement.matches('span.rounded-full.border.text-xs') &&
                 node.parentElement.closest('[data-testid="project-invites-list"],[data-testid="new-team-agents-list"]');
-            var translated = roleBadge ? (original === 'Admin' ? '管理员' : '成员') : translateString(original);
+            var parent = node.parentElement;
+            var translated;
+            // 同一个项目元素还可能显示远程位置后缀，只有名称本身需要跳过。
+            if (parent && parent.tagName === 'SPAN' && parent.classList.contains('truncate')) {
+                if (parent.hasAttribute('title') &&
+                    parent.closest('[data-testid="project-selector-item"][data-project-name]')) return;
+                if (isForkSource(parent.parentElement) && original !== 'Original conversation') return;
+            }
+            // 官方把引导链接和提醒时间拆成多个节点。只改相邻的界面文字，保留链接和时间。
+            var token = original.trim(), grant, request;
+            if (token === 'URL' && node.previousSibling && node.previousSibling.nodeName === 'A' &&
+                /^(?:Workforce Identity Federation|员工身份联合)$/.test(node.previousSibling.textContent.trim())) {
+                translated = '网址，请选择此选项';
+            } else if (parent && (token === 'on' || token === 'around') && node.previousSibling && node.nextSibling &&
+                node.previousSibling.nodeName === 'SPAN' && node.nextSibling.nodeName === 'SPAN' &&
+                node.previousSibling.classList.contains('font-semibold') &&
+                node.nextSibling.classList.contains('font-semibold') &&
+                /^(?:Weekly|Daily|Weekdays|每周|每天|工作日)$/.test(parent.firstElementChild.textContent.trim())) {
+                translated = token === 'on' ? ' ' : ' 约 ';
+            // 仅在插件授权卡和权限标题中处理动作描述。不要改写插件名、命令和原始 grant。
+            } else if (original.includes(' can now ') && parent &&
+                parent.matches('[data-testid="plugin-grant-card"] span.text-sm.text-foreground') &&
+                (grant = /^(.{1,512}?) can now (.{1,1024})$/.exec(original))) {
+                translated = grant[1] + ' 现在可以执行以下操作：' + grant[2];
+            } else if (original.startsWith('Allow the ') && parent &&
+                parent.matches('[data-testid="permission-title"]') && !DICT[original] &&
+                (request = /^Allow the (.{1,512}?plugin) to (.{1,1024})\?$/i.exec(original)) &&
+                !request[1].endsWith(' plugin')) {
+                translated = '是否允许 ' + request[1] + ' 执行以下操作：' + request[2] + '？';
+            } else if (roleBadge) translated = original === 'Admin' ? '管理员' : '成员';
+            else if ((original === 'To' || original === 'In' || original === 'Control') &&
+                parent && parent.matches('[data-testid="computer-confirmation-card"] dl dt')) {
+                translated = original === 'To' ? '收件人' : original === 'In' ? '位于' : '控件';
+            } else if (original === 'To' && parent &&
+                parent.matches('[data-testid="permission-upload-details"] dt')) {
+                translated = '目标';
+            } else if (original === 'on the' && parent &&
+                parent.matches('[data-testid="automation-schedule-editor"] span.select-none')) {
+                translated = '的';
+            } else if (/^(?:[1-9]|1[0-9]|2[0-8])(?:st|nd|rd|th)$/.test(original) && parent &&
+                parent.closest('[data-testid="schedule-day-of-month"],[data-testid="schedule-day-of-month-option"]')) {
+                translated = parseInt(original, 10) + ' 日';
+            } else if (original === 'System' && parent && parent.matches(
+                '[data-testid="settings-sidebar"] h2, h2.text-muted-foreground.select-none')) {
+                translated = '系统';
+            } else if (original === 'New code' && parent && parent.closest('[data-testid="rc-pairing-new-code-button"]')) {
+                translated = '更换配对码';
+            } else translated = translateControl(original, parent);
             if (original !== translated) {
                 node.nodeValue = translated;
-                translatedNodes.add(node);
+                translatedNodes.set(node, node.nodeValue);
             } else if (!LETTER_RE.test(original)) {
-                translatedNodes.add(node);
+                translatedNodes.set(node, node.nodeValue);
             }
         } else if (node.nodeType === 1) { // 元素节点
             translateAttrs(node); // 提示属性单独判断保护范围
             if (shouldSkipNode(node)) {
+                if (node.hasAttribute('data-markdown-root') || node.closest('[data-markdown-root]')) {
+                    translateMarkdownControl(node);
+                    if (node.childElementCount && !node.matches('pre,code')) {
+                        node.querySelectorAll(markdownButtons).forEach(translateMarkdownControl);
+                    }
+                }
                 // 标题 span 在这里被跳过，顺手把原文记进标题表，供其它渲染面复用
                 try {
                     if (node.matches && node.matches(EDITABLE_TITLE_SEL)) recordTitle(node);
@@ -688,6 +982,11 @@
         var now = Date.now();
         if (now - burstWindowStart > BURST_WINDOW) { burstWindowStart = now; burstCount = 0; }
         if (++burstCount > BURST_LIMIT) {
+            // 重扫会以当前页面为准，丢弃旧批次，避免长期引用已卸载的页面。
+            pendingAdded.clear();
+            pendingText.clear();
+            pendingAttrs.clear();
+            pendingRuns.clear();
             disconnectAll();
             setTimeout(function () { reconnectAll(); safeScan(); }, COOLDOWN);
             burstCount = 0;
@@ -734,6 +1033,13 @@
                     var node = roots[r];
                     if (!node.isConnected) continue;
                     if (node.shadowRoot) observeRoot(node.shadowRoot);
+                    // 已挂载控件也可能一次追加多个文本片段，优先按完整句匹配。
+                    if (node.nodeType === 3 && node.parentElement) {
+                        var container = node.parentElement;
+                        if (textRuns.has(container)) continue;
+                        if (container.childNodes.length > 1 && container.childNodes.length <= 8 &&
+                            !shouldSkipNode(container) && translateTextRun(container)) continue;
+                    }
                     translateNode(node);
                 }
             }
@@ -907,14 +1213,14 @@
 
     // 调试句柄（F12 控制台可用 window.__AGY_ZH_DEBUG__.stats() 查看运行状态）
     window.__AGY_ZH_DEBUG__ = {
-        version: '1.14.0',
+        version: '1.15.4',
         stats: function () {
             return {
                 active: true,
-                dictSize: Object.keys(DICT).length,
+                dictSize: Object.keys(DATA.exact || {}).length,
                 cacheSize: stringCache.size,
                 prefixRules: prefixList.length,
-                regexRules: REGEX_RULES.length,
+                regexRules: REGEX_RULES.length + literalCount,
                 observers: observers.length
             };
         },

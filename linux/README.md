@@ -1,6 +1,6 @@
 # Antigravity 一键汉化 · Linux 版说明
 
-Linux 版与 Windows / macOS 版共用同一套 `localize.py`、`engine.js` 与 `zh_data.json`（23827 个翻译配置项）。
+Linux 版与 Windows / macOS 版共用同一套 `localize.py`、`engine.js` 与 `zh_data.json`（25263 个翻译配置项）。
 
 > **验证范围（如实说明）**：
 > Linux 分支由社区贡献（[PR #1](https://github.com/QingniaoDawn/Antigravity-YiJianHanHua/pull/1)），
@@ -11,7 +11,7 @@ Linux 版与 Windows / macOS 版共用同一套 `localize.py`、`engine.js` 与 
 > **v1.20.0 新增的 `language_server` 标题提示词补丁**：Windows 路径已在 v2.34.0 真机上
 > 端到端验证（落盘、幂等、还原、`--help` 逐字节一致）；Linux 路径复用同一套 POSIX
 > 原子替换逻辑，**已由社区贡献者在 v2.33.0 真机验证**（补丁后进程正常启动、会话与代码补全
-> 不受影响、新建对话生成中文标题，`restore` 后与官方原版逐字节一致）。本次未在 Linux 真机验证 2.40.0。
+> 不受影响、新建对话生成中文标题，`restore` 后与官方原版逐字节一致）。本次未在 Linux 真机验证 2.42.0。
 
 ---
 
@@ -53,6 +53,7 @@ chmod +x ./一键汉化.sh
 ## Linux 版核心适配特性
 
 1. **自动定位多种 Linux 安装路径**：
+   - 新版兼容 `antigravity-app` 可执行文件及同名常用安装目录。启动时核对目标目录，找不到匹配的程序请手动启动。
    - 用户级安装：`~/.local/share/antigravity/resources`、`~/Antigravity/resources`
    - 系统级安装：`/opt/Antigravity/resources`、`/opt/antigravity/resources`、`/usr/lib/antigravity/resources`、`/usr/share/antigravity/resources`
    - `PATH` 软链接反推：自动解析 `which antigravity` / `~/.local/bin/antigravity` 的真实物理路径

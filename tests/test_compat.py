@@ -1,6 +1,7 @@
 """只使用临时样本。运行 python -I -B tests/test_compat.py，不启动客户端或访问网络。"""
 import contextlib
 import hashlib
+import json
 import io
 import time
 import os
@@ -33,6 +34,22 @@ class Compatibility(unittest.TestCase):
         out = contextlib.redirect_stdout(io.StringIO())
         out.__enter__()
         self.addCleanup(out.__exit__, None, None, None)
+
+    def test_linux_app_name_and_launch_target(self):
+        exe = self.base / "antigravity-app"
+        exe.touch()
+        exe.chmod(0o755)
+        with patch.multiple(app, IS_WIN=False, IS_MAC=False, IS_LINUX=True, LINUX_PATHS=[]), \
+                patch.object(shutil, "which", side_effect=lambda n: str(exe) if n == exe.name else None), \
+                patch.object(app.subprocess, "Popen") as launch, patch.object(app.time, "sleep"):
+            self.assertTrue(os.path.samefile(app.find_resources(), self.res))
+            app.launch_app(str(self.res))
+            self.assertEqual(launch.call_args[0][0], [str(exe)])
+            launch.reset_mock()
+            other = self.base / "other" / "resources"
+            other.mkdir(parents=True)
+            app.launch_app(str(other))
+            launch.assert_not_called()
 
     def test_install_paths(self):
         exe = self.base / "Antigravity.exe"
@@ -318,6 +335,156 @@ class Compatibility(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 app.cmd_restore(str(self.res), True)
             kill.assert_not_called()
+
+    def test_readback_subset_and_full_validation(self):
+        dist = self.src / "dist"
+        dist.mkdir()
+        (dist / "menu.js").write_bytes(b"menu")
+        (dist / "other.js").write_bytes(b"other")
+        app.asar_pack_py(str(self.src), self.asar)
+        out = self.base / "verify"
+        self.assertEqual(app.asar_extract_py(self.asar, out, {"dist/menu.js"}), (1, [], []))
+        self.assertEqual((out / "dist/menu.js").read_bytes(), b"menu")
+        self.assertFalse((out / "dist/other.js").exists())
+        self.assertFalse((out / "a.js").exists())
+        with open(self.asar, "r+b") as f:
+            data = f.read()
+            f.seek(data.rindex(b"other"))
+            f.write(b"error")
+        with self.assertRaises(ValueError):
+            app._app_identity(self.asar)
+        self.assertTrue(app.asar_verify_archive(self.asar, self.src))
+
+    def test_engine_and_dictionary_checked_before_backup(self):
+        valid = app.load_asset_text("zh_data.json", app.DATA_PATH)
+        for engine, data in [("void 0;", valid), ("/*__AGY_ZH_DATA__*/ {}", "{}"),
+                             ("/*__AGY_ZH_DATA__*/ {}", "[")]:
+            with patch.object(app, "load_asset_text", side_effect=[engine, data]), \
+                    patch.object(app, "ensure_backup") as backup, patch.object(app, "kill_processes") as kill:
+                with self.assertRaises(SystemExit):
+                    app.cmd_apply(str(self.res), None, True)
+                backup.assert_not_called()
+                kill.assert_not_called()
+
+    def test_invalid_translation_entries_stop_before_changes(self):
+        valid = {"exact": {"Save": "保存"}, "menuMap": {"File": "文件"}, "regex": []}
+        app._validate_translation_data(valid)
+        for damaged in ({"exact": {"Save": None}}, {"regex": [{"pattern": "x"}]},
+                        {"core": []}, {"exempt": [None]}, {"mentionCategories": 1},
+                        {"staticPatches": {"x.js": [{"find": "", "replace": "x"}]}},
+                        {"staticPatches": {"../other": []}}, {"pluginPatches": {"a\\b": []}},
+                        {"pluginPatches": {"test.js": [{"f": "x", "r": 1}]}}):
+            data = json.dumps(dict(valid, **damaged))
+            with self.subTest(field=next(iter(damaged))), \
+                    patch.object(app, "load_asset_text", side_effect=["/*__AGY_ZH_DATA__*/ {}", data]), \
+                    patch.object(app, "ensure_backup") as backup, patch.object(app, "kill_processes") as kill:
+                with self.assertRaises(SystemExit):
+                    app.cmd_apply(str(self.res), None, True)
+                backup.assert_not_called()
+                kill.assert_not_called()
+
+    def test_plugin_rechecks_backup_after_metadata(self):
+        root = self.base
+        p = root / "page.html"
+        p.write_bytes(b"<b>Save</b>")
+        bak = Path(str(p) + app.PLUGIN_UI_SUFFIX)
+        data = {"pluginPatches": {"page.html": [{"f": "Save", "r": "保存"}]}}
+        write = app._plugin_atomic_write_text
+
+        def change(path, text, *args):
+            result = write(path, text, *args)
+            if str(path).endswith(".json"):
+                bak.write_bytes(b"changed")
+            return result
+
+        with patch.object(app, "_plugin_atomic_write_text", side_effect=change):
+            self.assertEqual(app.patch_plugin_ui(data, [], [str(root)]), 0)
+        self.assertEqual(p.read_bytes(), b"<b>Save</b>")
+        self.assertEqual(bak.read_bytes(), b"changed")
+
+    def test_plugin_interrupted_upgrade(self):
+        p = self.base / "test.html"
+        raw = b"<b>Save</b><b>Open</b>"
+        p.write_bytes(raw)
+        roots = [str(self.base)]
+        old = [{"f": "Save", "r": "保存"}]
+        rows = {p.name: old + [{"f": "Open", "r": "打开"}]}
+        write = app._plugin_atomic_write_text
+
+        def interrupt(path, *args):
+            if path == str(p):
+                raise InterruptedError("模拟插件升级被打断")
+            return write(path, *args)
+
+        for retry in (False, True):
+            self.assertEqual(app.patch_plugin_ui({"pluginPatches": {p.name: old}}, [], roots), 1)
+            with patch.object(app, "_plugin_atomic_write_text", side_effect=interrupt):
+                self.assertEqual(app.patch_plugin_ui({"pluginPatches": rows}, [], roots), 0)
+            self.assertEqual(p.read_text(encoding="utf-8"), "<b>保存</b><b>Open</b>")
+            if retry:
+                self.assertEqual(app.patch_plugin_ui({"pluginPatches": rows}, [], roots), 1)
+                self.assertEqual(p.read_text(encoding="utf-8"), "<b>保存</b><b>打开</b>")
+                record = Path(str(p) + app.PLUGIN_UI_SUFFIX + ".json")
+                self.assertNotIn("previousTranslated", json.loads(record.read_bytes()))
+            with patch.object(app, "_plugin_patches", return_value=rows):
+                self.assertEqual(app.restore_plugin_ui([], roots), 1)
+            self.assertEqual(p.read_bytes(), raw)
+
+    def test_plugin_preserves_concurrent_writes(self):
+        for name, suffix in (("bak.html", ""), ("meta.html", ".json")):
+            p = self.base / name
+            p.write_bytes(b"<b>Save</b>")
+            target = Path(str(p) + app.PLUGIN_UI_SUFFIX + suffix)
+            write = app._plugin_atomic_write_text if suffix else app._plugin_atomic_backup
+
+            def change(*args):
+                target.write_bytes(b"external")
+                return write(*args)
+
+            data = {"pluginPatches": {name: [{"f": "Save", "r": "保存"}]}}
+            with patch.object(app, write.__name__, side_effect=change):
+                self.assertEqual(app.patch_plugin_ui(data, [], [str(self.base)]), 0)
+            self.assertEqual(p.read_bytes(), b"<b>Save</b>")
+            self.assertEqual(target.read_bytes(), b"external")
+
+    def test_plugin_legacy_replay(self):
+        # 老版插件没有哈希记录。只能接受整份内容与旧规则回放完全一致的文件。
+        original = b"<b>Save</b><b>Open</b>"
+        rows = [{"f": "Save", "r": "保存"}, {"f": "Open", "r": "打开", "since": "1.25.0"}]
+        live, bak, meta = [self.base / f for f in ("live", "bak", "meta")]
+        bak.write_bytes(original)
+        live.write_bytes("<b>保存</b><b>Open</b>".encode())
+        self.assertEqual(app._plugin_pair(live, bak, meta, rows)[:2], ("ours", original))
+        live.write_bytes(live.read_bytes() + b"!")
+        self.assertEqual(app._plugin_pair(live, bak, meta, rows)[0], "changed")
+
+    def test_plugin_private_temps_and_restore_record(self):
+        p = self.base / "sample.html"
+        p.write_bytes(b"<b>Save</b>")
+        bak = Path(str(p) + app.PLUGIN_UI_SUFFIX)
+        meta = Path(str(bak) + ".json")
+        roots = [str(self.base)]
+        rows = {p.name: [{"f": "Save", "r": "保存"}]}
+        pending = [Path(str(x) + app.PLUGIN_UI_TMP) for x in (p, bak, meta)]
+        for path in pending:
+            path.write_bytes(b"existing")
+        self.assertEqual(app.patch_plugin_ui({"pluginPatches": rows}, [], roots), 1)
+        for path in pending:
+            self.assertEqual(path.read_bytes(), b"existing")
+        translated = p.read_bytes()
+
+        def change_record(src, dest):
+            meta.write_bytes(b"updated")
+            raise PermissionError
+
+        with patch.object(app, "IS_WIN", True), patch.object(app.time, "sleep"), \
+                patch.object(app, "_plugin_patches", return_value=rows), \
+                patch.object(app.os, "replace", side_effect=change_record) as write:
+            self.assertEqual(app.restore_plugin_ui([], roots), 0)
+            self.assertEqual(write.call_count, 1)
+        self.assertEqual(meta.read_bytes(), b"updated")
+        self.assertEqual(p.read_bytes(), translated)
+        self.assertEqual(bak.read_bytes(), b"<b>Save</b>")
 
     def test_plugin_restore_rechecks_backup(self):
         root = self.base / "plugin"
