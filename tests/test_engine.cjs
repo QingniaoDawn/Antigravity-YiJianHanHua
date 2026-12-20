@@ -12,7 +12,32 @@ const window = {};
 vm.runInNewContext(source, {window, document: {readyState: 'loading', addEventListener() {}}});
 const api = window.__AGY_ZH_DEBUG__;
 assert.equal(api.stats().regexRules, data.regex.length);
+assert.equal(api.version, source.match(/\bv(\d+\.\d+\.\d+)\s*\n/)[1]);
 const samples = [
+    ["Settings - Voice", "设置 - 语音"],
+    ["Settings - Keyboard Shortcuts", "设置 - 快捷键"],
+    ["Settings - Models & Usage", "设置 - 模型与用量"],
+    ["Settings - Workspace Agent", "设置 - 工作区智能体"],
+    ["Gemini 4 Neon Weekly Limit", "Gemini 4 Neon 每周限额"],
+    ["The agent always asks for review.", "智能体每次都会请求审核。"],
+    ["Introducing Gemini Helium\n\nThe next evolution of Gemini models for efficient, fast tasks.", "Gemini Helium 全新登场\n\n新一代 Gemini 模型，更快、更高效地完成任务。"],
+    ["Carbon that may offload routine steps to Helium. Same Carbon-level quality, fewer tokens used", "Carbon 可将常规步骤交给 Helium 执行，在保持 Carbon 输出质量的同时减少 Token 消耗"],
+    ["Updated yesterday", "Updated yesterday"],
+    ["Gemini Helium", "Gemini Helium"],
+    ["Gemini 4 Neon", "Gemini 4 Neon"],
+    ["The precursor to Helium for speed and efficiency", "Helium 的前代模型，注重速度和效率"],
+    ["Best of N Models", "N 选一模式的候选模型"],
+    ["Offloads routine steps to a faster executor. Same quality, fewer tokens used.", "将常规步骤交给更快的执行器，在保持质量的同时减少 Token 消耗。"],
+    ["Not available on your plan", "当前套餐不支持"],
+    ["Higher limits on AI Pro", "AI Pro 提供更高的用量限额"],
+    ["Higher limits on AI Ultra", "AI Ultra 提供更高的用量限额"],
+    ["Start paid Pro for Argon & Neon", "开通付费 Pro 即可使用 Argon 和 Neon"],
+    ["Upgrade for highest rate limits", "升级以获得最高的请求速率上限"],
+    ["For speed and efficiency in execution tasks", "执行任务时注重速度和效率"],
+    ["New", "新建"],
+    ["Gemini Neon Extra High", "Gemini Neon Extra High"],
+    ["The precursor to Helium for speed\nand efficiency", "Helium 的前代模型，注重速度和效率"],
+    ["Run commands in sandbox; ask before sensitive operations.", "在沙箱中运行命令，执行敏感操作前询问。"],
     ["No projects", "暂无项目"],
     ["No workspaces", "暂无工作区"],
     ["No open threads", "暂无未关闭的讨论串"],

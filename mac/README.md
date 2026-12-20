@@ -1,6 +1,6 @@
 # Antigravity 一键汉化 · macOS 版
 
-使用与 Windows、Linux 相同的词典，共 25263 个翻译配置项。此次未在 macOS 真机验证 2.42.0。
+使用与 Windows、Linux 相同的词典，共 25311 个翻译配置项。此次未在 macOS 真机验证 2.42.0。
 
 Windows 用户请用仓库根目录的 `一键汉化.bat`，本目录只服务 macOS。
 

@@ -1,5 +1,5 @@
 // =============================================================================
-// Antigravity 一键汉化引擎 v1.15.4
+// Antigravity 一键汉化引擎 v1.15.6
 // 设计要点：
 //   - 纯 Web API（无 require/network），preload 沙箱环境可用
 //   - 多级瀑布翻译管道 + O(1) 缓存
@@ -210,7 +210,99 @@
             (CJK_RE.test(t) ? undefined : matchLiteralGroup(t, '', index));
     }
 
+    // 模型服务可把强度和名称放在同一节点。仅在模型界面识别末尾的已知档位。
+    var effortWords = {none:'无', minimal:'极低', low:'低', medium:'中', high:'高',
+        extra:'超高', 'extra high':'超高', xhigh:'超高', max:'最高'};
+    function effortLabel(s) {
+        var key = normalizeSpace(s.toLowerCase());
+        return Object.prototype.hasOwnProperty.call(effortWords, key) ? effortWords[key] : undefined;
+    }
+    function modelText(t, el) {
+        var id = el.getAttribute('data-testid') || '';
+        // 模式按钮显示「模型 · 档位」，输入栏则显示「模式 · 模型」。
+        if (t.includes(' · ')) {
+            var cut = t.lastIndexOf(' · ');
+            if (id === 'model-selector-trigger-label') {
+                var mode = /^(Planning|Fast) · (.+)$/.exec(t);
+                if (mode) return (mode[1] === 'Planning' ? '规划' : '快速') + ' · ' + mode[2];
+            } else if (el.parentElement && el.parentElement.getAttribute('data-testid') === 'model-selector-mode-pill' &&
+                       el.classList.contains('truncate') && cut > 0) {
+                var level = effortLabel(t.slice(cut + 3));
+                if (level) return t.slice(0, cut + 3) + level;
+            }
+        }
+        if (id === 'model-selector-effort-option' || id === 'model-selector-picker-effort-pill' ||
+            id === 'orchestrator-picker-effort') return effortLabel(t);
+        if (id === 'model-selector-orchestrator-model' ||
+            (el.parentElement && el.parentElement.getAttribute('data-testid') === 'model-selector-trigger-label' &&
+             el.classList.contains('opacity-70'))) {
+            // 保留模型名称、版本和上下文窗口的原文，避免全局替换 High、Max 等名称。
+            var part = /^((?:Gemini|Claude|GPT|Grok|DeepSeek|Qwen|OpenAI)[- ][^()\n]{1,120}?)\s+(\(?)(extra\s+high|xhigh|extra|high|medium|low|minimal|none|max)(\)?)(\s+·\s+.+)?$/i.exec(t);
+            if (!part && id !== 'model-selector-orchestrator-model') {
+                var suffix = /^(extra\s+high|xhigh|extra|high|medium|low|minimal|none|max)(\s+·\s+.+)?$/i.exec(t);
+                if (suffix) return effortLabel(suffix[1]) + (suffix[2] || '');
+            }
+            if (part && !!part[2] === !!part[4]) return part[1] + ' ' + part[2] + effortLabel(part[3]) + part[4] + (part[5] || '');
+        }
+        if (el.previousElementSibling && el.previousElementSibling.getAttribute('data-testid') === 'model-selector-row-label' &&
+            el.closest('[data-testid="model-selector-picker-row"]')) {
+            var pair = t.split(/\s*–\s*/);
+            if (pair.length === 2 && effortLabel(pair[0]) && effortLabel(pair[1])) {
+                return effortLabel(pair[0]) + '至' + effortLabel(pair[1]);
+            }
+        }
+        if (el.parentElement && el.parentElement.getAttribute('data-testid') === 'model-selector-picker-quota') {
+            var percent = /^(\d{1,3}(?:[.,]\d+)?)[\s\u202f]*% left$/.exec(t);
+            if (percent) return '剩余 ' + percent[1] + '%';
+        }
+    }
+
+    // 更新通知中的插件名本身可能含有 " to "。仅按页面中能确认的完整名称拆分。
+    function pluginAnnouncement(token) {
+        var message = token.slice(8);
+        var rows = document.querySelectorAll('[data-testid="plugin-updates-row"][data-plugin-name]');
+        var name = '';
+        for (var i = 0; i < rows.length; i++) {
+            var candidate = rows[i].getAttribute('data-plugin-name');
+            if (candidate.length > name.length &&
+                (message === candidate || message.startsWith(candidate + ' to '))) name = candidate;
+        }
+        if (!name) return;
+        if (message === name) return '已更新 ' + name;
+        var version = message.slice(name.length + 4);
+        if (/^v?\d[\w.+-]*$/.test(version)) return '已将 ' + name + ' 更新至 ' + version;
+    }
+
     function translateControl(text, element) {
+        if (element && element.getAttribute && text.length <= 600) {
+            var token = text.trim();
+            if (element.id === 'a11y-live-announcer-polite' && token.startsWith('Updated ')) {
+                var announcement = pluginAnnouncement(token);
+                if (announcement) return text.replace(token, function () { return announcement; });
+            }
+            if (/^new$/i.test(token) && element.closest('.rounded-full.bg-secondary') &&
+                element.closest('[data-testid="model-selector-panel"],[data-testid="model-selector-picker-row"],' +
+                    '[data-testid="model-selector-effort-group-row"],[data-testid="model-selector-orchestrator"],' +
+                    '[data-testid="model-selector-row-label"]')) return text.replace(token, '新上线');
+            if (element.tagName === 'SPAN' && token.length <= 192 &&
+                /(?:high|medium|low|minimal|none|extra|max|% left|–| · )/i.test(token)) {
+                var label = modelText(token, element);
+                if (label !== undefined) return text.replace(token, function () { return label; });
+            }
+            if (token.startsWith('Page ') && element.classList.contains('scrollbar-markers-popover-subtitle') &&
+                /^Page \d+$/.test(token)) return text.replace(token, '第 ' + token.slice(5) + ' 页');
+            if (token.startsWith('Reset (') && element.closest('button,[role="button"]')) {
+                var reset = /^Reset \((\d+) cleared\)$/.exec(token);
+                if (reset) return text.replace(token, '重置（已清除 ' + reset[1] + ' 项）');
+            }
+            if (token.startsWith('gates ') && element.matches('span.text-muted-foreground.whitespace-pre-wrap') &&
+                element.previousElementSibling && element.previousElementSibling.querySelector('span[id] > span.font-mono')) {
+                var flags = /^gates (.{1,512}?)(?: \+(\d+) more)?$/.exec(token);
+                if (flags) return text.replace(token, function () {
+                    return '控制的功能：' + flags[1] + (flags[2] ? '，另有 ' + flags[2] + ' 项' : '');
+                });
+            }
+        }
         // 只有短操作句的外层控件可使用这些规则。与普通文本分开缓存。
         var control = !!(element && controlRules.size && text.includes(' ') && !DICT[text] &&
             element.closest('button,[role="button"],[role="menuitem"],[role="option"],[role="switch"]'));
@@ -457,7 +549,12 @@
     // 英文标题，一刷新被汉化」，根因就在这里。
     var EDITABLE_TITLE_SEL = 'span.truncate.inline-block';
 
+    // 文件选区副本可能丢失原来的 code-line 类。终端、PDF 文字层和语音摘要也属于原文。
+    var rawContent = '[data-line-tokens],[data-current-original-line],[data-current-modified-line],' +
+        '.xterm,[data-testid="pdf-text-layer"],[data-testid="voice-transcript-summary-lead"],' +
+        '[data-testid="voice-transcript-summary-point"]';
     var CONTENT_SEL = [
+        rawContent,
         // 授权值、命令、名称与路径来自应用或用户。保留相邻操作按钮和字段标签。
         '[data-testid="permission-mcp-server-header"]',
         '[data-testid="permission-app-header"]',
@@ -600,8 +697,31 @@
         return !!(root && root.nodeType === 11 && root.host && shouldSkipNode(root.host));
     }
 
+    // 2.42 的设置页把工作区/项目名也放进 settings-nav-item。只看所在分组，
+    // 不能按名字判断。宽侧栏有独立列表，窄抽屉中标题和按钮为同级元素。
+    var navGroups = new WeakMap();
+    function isNamedSettingsItem(button) {
+        var wrapper = button.parentElement;
+        if (!wrapper) return false;
+        var prev;
+        if (wrapper.classList.contains('group/nav-item')) {
+            prev = wrapper.parentElement && wrapper.parentElement.previousElementSibling;
+        } else {
+            prev = button.previousElementSibling;
+            while (prev && prev.matches('button[data-testid^="settings-nav-item-"]')) {
+                if (navGroups.has(prev)) return navGroups.get(prev);
+                prev = prev.previousElementSibling;
+            }
+        }
+        var heading = prev && prev.querySelector('h2');
+        return !!heading && /^(?:Workspaces|Projects|工作区列表|项目列表|工作区|项目)$/.test(heading.textContent.trim());
+    }
+
     function judgeElement(element) {
         if (protectedHost(element)) return true;
+        // 用户自定义模型名可能恰好是 New 或 Save，只保护名称本身，不影响同行徽标。
+        if (element.tagName === 'SPAN' && element.classList.contains('overflow-x-clip') &&
+            element.closest('[data-testid="model-selector-custom-item"] [data-testid="model-selector-row-label"]')) return true;
         // 0. 自定义禁区属性（页面可用 data-ag-localization-skip="true" 声明某区域永不翻译）
         if (element.hasAttribute && element.hasAttribute('data-ag-localization-skip')) return true;
 
@@ -660,6 +780,12 @@
                 if (cur.getAttribute('data-testid') === 'user-input-step') return true;
                 if (cur.hasAttribute('data-ag-localization-skip') ||
                     cur.getAttribute('data-lexical-editor') === 'true') return true;
+                // 局部刷新可能从名称下的文本节点开始，也必须检查祖先按钮。
+                if (cur.tagName === 'BUTTON' && (cur.getAttribute('data-testid') || '').startsWith('settings-nav-item-')) {
+                    var named = isNamedSettingsItem(cur);
+                    navGroups.set(cur, named);
+                    if (named) return true;
+                }
                 var tid = cur.getAttribute('data-testid');
                 if (tid === 'thinking-collapsible-content' || tid === 'thought-content' ||
                     tid === 'thinking-content' || tid === 'thought-box') return true;
@@ -820,7 +946,7 @@
     var markdownButtons = Object.keys(markdownControls).map(function (id) {
         return '[data-testid="' + id + '"]';
     }).join(',');
-    var markdownExcluded = 'pre,code,[data-code],[data-language],[data-line],[data-line-number],' +
+    var markdownExcluded = rawContent + ',pre,code,[data-code],[data-language],[data-line],[data-line-number],' +
         '[data-ag-localization-skip],[contenteditable],[data-lexical-editor="true"],[role="textbox"],' +
         '[data-testid="user-input-step"],[data-testid="user-message-content"]';
     function translateMarkdownControl(el) {
@@ -842,6 +968,12 @@
             }
         }
     }
+
+    // 自定义排期中 T、S 各有两种含义。只读按钮的完整星期名，不改标识和选中值。
+    var weekdayLabels = new Map([
+        ['Monday', '一'], ['Tuesday', '二'], ['Wednesday', '三'], ['Thursday', '四'],
+        ['Friday', '五'], ['Saturday', '六'], ['Sunday', '日']
+    ]);
 
     function translateNode(node) {
         if (!node) return;
@@ -900,6 +1032,11 @@
             } else if (original === 'To' && parent &&
                 parent.matches('[data-testid="permission-upload-details"] dt')) {
                 translated = '目标';
+            } else if (original.length === 1 && parent && parent.tagName === 'BUTTON' &&
+                (parent.getAttribute('aria-label') || '').startsWith(original) &&
+                weekdayLabels.has(parent.getAttribute('aria-label')) &&
+                parent.closest('[data-testid="schedule-custom"] [data-slot="toggle-group"]')) {
+                translated = weekdayLabels.get(parent.getAttribute('aria-label'));
             } else if (original === 'on the' && parent &&
                 parent.matches('[data-testid="automation-schedule-editor"] span.select-none')) {
                 translated = '的';
@@ -997,6 +1134,7 @@
             // React 会移动、复用节点。跨批次复用旧的祖先判断，可能把消息当界面翻译。
             skipCache = new WeakMap();
             contentCache = new WeakMap();
+            navGroups = new WeakMap();
             // 属性变更（复用首次扫描的保护判断）
             if (pendingAttrs.size) {
                 pendingAttrs.forEach(function (_, target) {
@@ -1118,6 +1256,7 @@
         if (document.body) {
             skipCache = new WeakMap();
             contentCache = new WeakMap();
+            navGroups = new WeakMap();
             try { translateNode(document.body); } catch (e) {}
             observeRoot(document.body);
         }
@@ -1213,7 +1352,7 @@
 
     // 调试句柄（F12 控制台可用 window.__AGY_ZH_DEBUG__.stats() 查看运行状态）
     window.__AGY_ZH_DEBUG__ = {
-        version: '1.15.4',
+        version: '1.15.6',
         stats: function () {
             return {
                 active: true,

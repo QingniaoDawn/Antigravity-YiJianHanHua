@@ -174,7 +174,7 @@ TRAY_END = "// ===== [AGY_ZH_TRAY_END] ====="
 CTX_START = "// ===== [AGY_ZH_CTXMENU_START] 原生右键菜单翻译 ====="
 CTX_END = "// ===== [AGY_ZH_CTXMENU_END] ====="
 
-TOOL_VERSION = "v1.25.4"
+TOOL_VERSION = "v1.25.6"
 TESTED_VERSION = "2.42.0"  # Windows 隔离副本，非真机界面验收
 ISOLATED = False
 SKIP_PLUGINS = False

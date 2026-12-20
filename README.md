@@ -1,17 +1,17 @@
 # Antigravity 一键汉化
 
 > Google Antigravity（Agentic IDE）**Windows / macOS / Linux** 一键汉化工具
-> **25263 个翻译配置项 · 默认本地打包 · Node.js 可选 · 永久免费**
+> **25311 个翻译配置项 · 默认本地打包 · Node.js 可选 · 永久免费**
 
 <p align="center">
   <a href="https://github.com/QingniaoDawn/Antigravity-YiJianHanHua/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/QingniaoDawn/Antigravity-YiJianHanHua?label=release&color=2ea44f"></a>
   <img alt="platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078d4">
-  <img alt="units" src="https://img.shields.io/badge/%E7%BF%BB%E8%AF%91%E5%8D%95%E5%85%83-25263-blue">
+  <img alt="units" src="https://img.shields.io/badge/%E7%BF%BB%E8%AF%91%E5%8D%95%E5%85%83-25311-blue">
 </p>
 
 ---
 
-## 使用 v1.25.4
+## 使用 v1.25.6
 
 > 针对 **Antigravity App 2.42.0** 更新。下方链接指向 GitHub 已发布版本，请以下载文件名为准。
 
@@ -22,6 +22,8 @@
 | **Linux** | **[下载 Linux 版](https://github.com/QingniaoDawn/Antigravity-YiJianHanHua/releases/latest)** | 解压 → 终端执行 `./一键汉化.sh`（已带可执行权限） |
 
 - [历史版本与更新说明](https://github.com/QingniaoDawn/Antigravity-YiJianHanHua/releases)。下载后可按同一版本的 `SHA256SUMS.txt` 核对压缩包。
+- **v1.25.6** 使用词典 1.26.5 和引擎 1.15.6。新增 47 条固定译文，补全设置窗口标题、浏览器智能体风险说明和部分模型公告、配额提示。保护终端输出、PDF 文字层、语音摘要、代码选区及设置列表中的项目和工作区名称。自定义排期按按钮上的完整星期名区分星期缩写。修正部分插件更新通知中名称与版本号的分隔位置。
+- **v1.25.5** 使用词典 1.26.4 和引擎 1.15.5。补充 Gemini Hydrogen 的悬浮说明、编排器的思考强度和模型选择器的档位范围。区分新模型徽标与“新建”按钮，优化套餐用量、编排器和 N 选一模式的说明。
 - **v1.25.4** 沿用词典 1.26.3，引擎更新为 1.15.4。修复部分内嵌组件里的正文误翻和动态计数分段显示。插件升级时校验原件、备份和记录，写入中断后可核对旧译文并还原。
 - **v1.25.3** 使用词典 1.26.3，新增 23 条固定译文及 230 条动态规则。补充工作流、预览、保存条件、远程连接和模型选择提示。短操作句根据按钮和菜单位置翻译。修复按钮复用及密集刷新后漏翻的问题，在备份和关闭应用前检查词典结构。
 - **v1.25.2** 使用词典 1.26.2，补充 2 条固定译文和 226 条动态规则，覆盖模型重试、配额、对话、插件、站点与媒体提示。区分收件人与上传目标，保护电脑操作确认框中的原文，按月计划显示中文日期。保护派生对话的来源标题。修复项目名分段显示、独立 Markdown 正文和提示属性刷新时的误翻。插件改用独立临时文件，还原重试前再次检查校验记录。
@@ -60,7 +62,7 @@
 
 | 优势 | 说明 |
 |---|---|
-| **词典** | 精确译文 23661 条、前缀 92 条、核心词 165 条、动态规则 1271 条、菜单映射 74 条。前缀中 90 条达到当前长度要求。配置数不等于实际翻译条数。 |
+| **词典** | 精确译文 23709 条、前缀 92 条、核心词 165 条、动态规则 1271 条、菜单映射 74 条。前缀中 90 条达到当前长度要求。配置数不等于实际翻译条数。 |
 | **范围** | 主界面、菜单、托盘、向导、权限弹窗及部分内置插件。各版本实际出现的文字有差异。 |
 | **备份** | 还原时检查主包身份、版本和汉化标记。插件有独立备份和内容校验记录。 |
 | **默认本地打包** | 内置打包器写入临时包后读回核对，再替换主包。 |
@@ -233,7 +235,7 @@ Antigravity 官方更新后界面会变回英文——这是正常现象，不�
 | `一键汉化.bat` | Windows 双击入口（自动找 Python） |
 | `localize.py` | 主程序：备份/注入/校验（node --check 或结构自检）/打包/部署/恢复/防并发/（macOS）代码签名重签 全流水线 |
 | `engine.js` | 界面翻译引擎（注入到 Antigravity 内部运行） |
-| `zh_data.json` | 词典数据（**25263 个翻译配置项**，另含 241 条插件规则，含旧版文案；想补充词条改这个文件后重跑即可） |
+| `zh_data.json` | 词典数据（**25311 个翻译配置项**，另含 241 条插件规则，含旧版文案；想补充词条改这个文件后重跑即可） |
 | `mac/一键汉化.command` | macOS 双击入口（自动找 Python3 / codesign；Node.js 有就用、没有也行） |
 | `mac/README.md` | macOS 专属说明与故障排查 |
 | `一键汉化.sh` | Linux 终端入口（自动找 Python3；Node.js 有就用、没有也行） |
